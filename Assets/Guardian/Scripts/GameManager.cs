@@ -469,7 +469,7 @@ public class GameManager : MonoBehaviour
         if (!modoRecorrido)
         {
             tiempoRestante -= Time.deltaTime;
-            if (tiempoRestante <= 0f) { tiempoRestante = 0f; Terminar(false, true); return; }
+            if (tiempoRestante <= 0f) { tiempoRestante = 0f; TerminarJornada(); return; }
         }
 
         ActualizarTutorial();
@@ -892,12 +892,25 @@ public class GameManager : MonoBehaviour
     {
         if (estado != Estado.Jugando || modoRecorrido) return;
         if (TieneEscudo) return;                                   // el escudo lo protege
-        vidas--;
+        // Un golpe ya no termina la partida: se te cae lo último que recogiste y
+        // tienes 2 s de gracia. La única forma de perder es dejar que la
+        // contaminación llegue al 100 %, así el jugador se concentra en limpiar.
         GuardianAudio.EnPantalla(GuardianAudio.Vida, 0.75f, 0.90f, 1.05f);
-        contaminacion = Mathf.Min(maxContaminacion, contaminacion + 8f);
-        AvisarTira("¡Cuidado!", new Color(1f, 0.5f, 0.45f), 2f, "carro", "error", "corazon_off");
+        escudoHasta = Time.time + 2f;
+        if (carga.Count > 0) carga.RemoveAt(carga.Count - 1);
+        contaminacion = Mathf.Min(maxContaminacion, contaminacion + 4f);
+        AvisarTira("¡Se te cayó un residuo!", new Color(1f, 0.5f, 0.45f), 2f, "carro", "error");
         OnCambio?.Invoke();
-        if (vidas <= 0) Terminar(false, false);
+    }
+
+    /// <summary>
+    /// Se acabó el tiempo: termina la jornada y se evalúa lo que limpiaste.
+    /// Si reciclaste al menos la mitad de la basura de la zona, la pasas.
+    /// </summary>
+    void TerminarJornada()
+    {
+        int meta = Mathf.CeilToInt(basuraTotal * 0.5f);
+        Terminar(recicladas >= meta, true);
     }
 
     void Terminar(bool gano, bool porTiempo)

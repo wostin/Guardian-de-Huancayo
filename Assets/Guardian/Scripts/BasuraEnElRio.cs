@@ -24,6 +24,7 @@ public class BasuraEnElRio : MonoBehaviour
     private Vector3[] inicio;
     private float[] fase;
     private int visiblesAhora = -1;
+    private static float proximoAviso;
 
     void Start()
     {
@@ -71,7 +72,20 @@ public class BasuraEnElRio : MonoBehaviour
             if (t == null || !t.gameObject.activeSelf) continue;
 
             fase[i] += paso;
-            if (fase[i] > 1f) fase[i] -= 1f;
+            if (fase[i] > 1f)
+            {
+                fase[i] -= 1f;
+                // Ribera: lo que no sacaste del agua se fue al Mantaro y ensucia.
+                if (recogibles && gm != null && gm.zonaActual == 2 && gm.estado == GameManager.Estado.Jugando)
+                {
+                    gm.SumarContaminacion(4f);
+                    if (Time.time > proximoAviso)
+                    {
+                        proximoAviso = Time.time + 6f;
+                        gm.AvisoPublico("¡Un residuo se fue al Mantaro!", new Color(1f, 0.55f, 0.35f), 2.5f);
+                    }
+                }
+            }
 
             Vector3 p = inicio[i];
             p.x = (fase[i] - 0.5f) * largo;                                  // el río corre en X

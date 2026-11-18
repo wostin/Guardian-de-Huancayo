@@ -92,6 +92,9 @@ public class GuardianMejoras : MonoBehaviour
     private TrashItem[] residuos = new TrashItem[0];
     private float relojBusqueda;
     private Material matParticula;
+    private float proximoAvisoPodrido;
+    private float cartelHasta;
+    private ParticleSystem confeti;
 
     // ---------------- Audio ----------------
     private AudioSource srcPajaros, srcMoscas;
@@ -106,6 +109,7 @@ public class GuardianMejoras : MonoBehaviour
         GuardianEventos.Deposito += AlDepositar;
         GuardianEventos.Error += AlError;
         GuardianEventos.FinNivel += AlTerminar;
+        Ensuciador.Convencio += AlConvencer;
     }
 
     void OnDisable()
@@ -113,6 +117,7 @@ public class GuardianMejoras : MonoBehaviour
         GuardianEventos.Deposito -= AlDepositar;
         GuardianEventos.Error -= AlError;
         GuardianEventos.FinNivel -= AlTerminar;
+        Ensuciador.Convencio -= AlConvencer;
     }
 
     void Start()
@@ -154,6 +159,10 @@ public class GuardianMejoras : MonoBehaviour
 
         erroresSeguidos[(int)t] = 0;
         CambiarReputacion(+2f);
+        Celebrar(p + Vector3.up * 1.2f, Residuo.Tinte(t), 25 + 10 * Mathf.Min(cadena, 4) + 5 * n);
+        if (cadena >= 2 || n >= 3) StartCoroutine(Pausita(0.05f + 0.012f * Mathf.Min(cadena, 5)));
+        Camera cam = Camera.main;
+        if (cam != null) cam.fieldOfView += Mathf.Min(4f + cadena, 9f);
         AvanzarMision(0, t, n);
         AvanzarMision(1, t, cadena, true);
 
@@ -228,6 +237,9 @@ public class GuardianMejoras : MonoBehaviour
         {
             cadena = 0;
             mostrarMisionesHasta = Time.unscaledTime + 8f;
+            Ensuciador.Convencidos = 0;
+            foreach (Ensuciador e in FindObjectsByType<Ensuciador>()) e.convencido = false;
+            cartelHasta = Time.unscaledTime + 6f;
             if (!gm.modoRecorrido && PlayerPrefs.GetInt("guardian_pretest", -1) < 0) EmpezarTest(Test.Pre);
         }
         estadoAnterior = gm.estado;
@@ -250,6 +262,75 @@ public class GuardianMejoras : MonoBehaviour
         if (jugando) Pudrir();
         Reputacion();
         AudioAmbiente(jugando);
+    }
+
+    // =====================================================================
+    //  SENSACIÓN DE RECOMPENSA
+    // =====================================================================
+    private void AlConvencer(Ensuciador e)
+    {
+        if (gm == null) return;
+        gm.SumarPuntos(20, "¡Vecino convencido! Ya no ensucia  +20", new Color(0.5f, 1f, 0.6f));
+        Celebrar(e.transform.position + Vector3.up * 2f, new Color(0.45f, 1f, 0.55f), 35);
+        CambiarReputacion(+4f);
+        StartCoroutine(Arpegio());
+    }
+
+    private System.Collections.IEnumerator Arpegio()
+    {
+        float[] f = { 523f, 659f, 784f, 1046f };
+        foreach (float x in f)
+        {
+            GuardianAudio.EnPantalla(GuardianAudio.Pitido(x), 0.22f, 1f, 1f);
+            yield return new WaitForSecondsRealtime(0.08f);
+        }
+    }
+
+    /// <summary>Congela el juego una fracción de segundo: el "golpe" se siente.</summary>
+    private System.Collections.IEnumerator Pausita(float seg)
+    {
+        if (actual != null || gm.pausado || Time.timeScale < 0.99f) yield break;
+        Time.timeScale = 0.05f;
+        yield return new WaitForSecondsRealtime(seg);
+        if (!gm.pausado && actual == null && Time.timeScale < 0.1f) Time.timeScale = 1f;
+    }
+
+    private void Celebrar(Vector3 pos, Color tinte, int cantidad)
+    {
+        if (confeti == null)
+        {
+            GameObject go = new GameObject("Confeti");
+            go.transform.SetParent(transform, false);
+            confeti = go.AddComponent<ParticleSystem>();
+            confeti.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var m = confeti.main;
+            m.playOnAwake = false; m.loop = false;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.9f, 1.6f);
+            m.startSpeed = new ParticleSystem.MinMaxCurve(3.5f, 7f);
+            m.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.2f);
+            m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            m.gravityModifier = 1.1f;
+            m.simulationSpace = ParticleSystemSimulationSpace.World;
+            m.maxParticles = 400;
+            var em = confeti.emission; em.rateOverTime = 0f;
+            var sh = confeti.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 35f; sh.radius = 0.2f;
+            sh.rotation = new Vector3(-90f, 0f, 0f);
+            var rot = confeti.rotationOverLifetime; rot.enabled = true; rot.z = new ParticleSystem.MinMaxCurve(-6f, 6f);
+            if (matParticula == null)
+            {
+                Shader sd = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+                if (sd == null) sd = Shader.Find("Sprites/Default");
+                matParticula = new Material(sd);
+            }
+            go.GetComponent<ParticleSystemRenderer>().material = matParticula;
+        }
+        confeti.transform.position = pos;
+        var ep = new ParticleSystem.EmitParams { applyShapeToPosition = true };
+        for (int i = 0; i < cantidad; i++)
+        {
+            ep.startColor = (i % 3 == 0) ? Color.white : (i % 3 == 1 ? tinte : Color.Lerp(tinte, new Color(1f, 0.85f, 0.2f), 0.5f));
+            confeti.Emit(ep, 1);
+        }
     }
 
     private static bool TeclaF10()
@@ -390,6 +471,7 @@ public class GuardianMejoras : MonoBehaviour
         if (Time.unscaledTime < relojEnsuciadores) return;
         relojEnsuciadores = Time.unscaledTime + 2f;
         float k = Mathf.Lerp(0.7f, 2.2f, Rep(Zona()) / 100f);   // más reputación = tiran basura con menos frecuencia
+        k *= Zona() == 0 ? 0.6f : 1.6f;                          // la Plaza es la zona de los vecinos que ensucian
         foreach (Ensuciador e in FindObjectsByType<Ensuciador>())
         {
             if (!baseEnsuciador.TryGetValue(e, out Vector2 b)) { b = new Vector2(e.cadaMin, e.cadaMax); baseEnsuciador[e] = b; }
@@ -457,10 +539,19 @@ public class GuardianMejoras : MonoBehaviour
             edad.TryGetValue(t, out float e);
             e += dt;
             edad[t] = e;
-            if (e > 60f)
+            bool mercado = Zona() == 1;
+            if (e > (mercado ? 25f : 60f))
             {
-                if (!moscas.ContainsKey(t)) moscas[t] = CrearMoscas(t.transform);
-                gm.SumarContaminacion(0.04f * dt);
+                if (!moscas.ContainsKey(t))
+                {
+                    moscas[t] = CrearMoscas(t.transform);
+                    if (mercado && Time.time > proximoAvisoPodrido)
+                    {
+                        proximoAvisoPodrido = Time.time + 8f;
+                        gm.AvisoPublico("¡Se pudrió un orgánico! Recoge primero lo marrón.", new Color(0.85f, 0.6f, 0.3f), 2.5f);
+                    }
+                }
+                gm.SumarContaminacion((mercado ? 0.08f : 0.04f) * dt);
             }
         }
     }
@@ -602,6 +693,31 @@ public class GuardianMejoras : MonoBehaviour
             GUI.DrawTexture(new Rect(r.x + 4 * s, r.yMax - 8 * s, (r.width - 8 * s) * k, 4 * s), fondo);
             GUI.color = c;
             GUI.Label(new Rect(r.x, r.y, r.width, r.height - 6 * s), "CADENA x" + cadena, E(Mathf.RoundToInt(16 * s), new Color(1f, 0.9f, 0.5f), TextAnchor.MiddleCenter));
+        }
+
+        // ---- Cartel de la zona: qué la hace distinta ----
+        if (jugando && Time.unscaledTime < cartelHasta && actual == null)
+        {
+            string[] tit = { "PLAZA CONSTITUCIÓN", "MERCADO MAYORISTA EL TAMBO", "RIBERA DEL SHULLCAS" };
+            string[] des = {
+                "Hay vecinos que botan basura. Alcánzalos a tiempo y los convences.",
+                "Los orgánicos se pudren en 25 segundos. Recoge primero lo marrón.",
+                "Lo que no saques del agua se va al Mantaro." };
+            int z = Zona();
+            float a = Mathf.Clamp01((cartelHasta - Time.unscaledTime) / 0.6f);
+            Rect r = new Rect(W * 0.5f - 300 * s, H * 0.20f, 600 * s, 92 * s);
+            Caja(r, 0.8f * a);
+            GUI.Label(new Rect(r.x, r.y + 6 * s, r.width, 30 * s), tit[z], E(Mathf.RoundToInt(22 * s), new Color(1f, 0.85f, 0.35f, a), TextAnchor.MiddleCenter));
+            GUI.Label(new Rect(r.x + 10 * s, r.y + 36 * s, r.width - 20 * s, 26 * s), des[z], E(Mathf.RoundToInt(15 * s), new Color(1f, 1f, 1f, a), TextAnchor.MiddleCenter, false));
+            GUI.Label(new Rect(r.x, r.y + 62 * s, r.width, 24 * s), "Solo pierdes si la contaminación llega al 100 %", E(Mathf.RoundToInt(12 * s), new Color(0.7f, 0.85f, 1f, a), TextAnchor.MiddleCenter, false));
+        }
+
+        // ---- Plaza: vecinos convencidos ----
+        if (jugando && Zona() == 0 && Ensuciador.Convencidos > 0 && actual == null)
+        {
+            Rect r = new Rect(W * 0.5f - 110 * s, 134 * s, 220 * s, 26 * s);
+            Caja(r, 0.6f);
+            GUI.Label(r, "Vecinos convencidos: " + Ensuciador.Convencidos, E(Mathf.RoundToInt(13 * s), new Color(0.55f, 1f, 0.6f), TextAnchor.MiddleCenter));
         }
 
         // ---- Misiones del día (al empezar o al cumplir una) ----

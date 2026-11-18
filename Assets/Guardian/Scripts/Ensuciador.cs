@@ -12,6 +12,9 @@ using UnityEngine;
 public class Ensuciador : MonoBehaviour
 {
     public List<TrashItem> bolsa = new List<TrashItem>();
+    public static event System.Action<Ensuciador> Convencio;
+    public static int Convencidos;
+    [System.NonSerialized] public bool convencido;
     public float cadaMin = 18f;
     public float cadaMax = 32f;
 
@@ -45,6 +48,7 @@ public class Ensuciador : MonoBehaviour
         if (GameManager.Instance == null) return;
         if (GameManager.Instance.estado != GameManager.Estado.Jugando) return;
         if (bolsa == null || bolsa.Count == 0) return;
+        if (convencido) return;
 
         Recuperar();
 
@@ -74,6 +78,10 @@ public class Ensuciador : MonoBehaviour
         if (d.sqrMagnitude > radioAlcance * radioAlcance) return;
 
         GameManager.Instance.VecinoRecogeLoSuyo(ultimo);
+        // Lo alcanzaste y le hablaste: ya no vuelve a botar basura en este nivel.
+        convencido = true;
+        Convencidos++;
+        Convencio?.Invoke(this);
         GuardianFX.Efecto(ultimo.transform.position + Vector3.up * 0.6f,
                           new Color(0.45f, 1f, 0.66f), 420f);
         ultimo = null;
