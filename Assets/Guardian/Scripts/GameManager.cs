@@ -127,11 +127,41 @@ public class GameManager : MonoBehaviour
     public string aviso { get; private set; } = "";
     public Color avisoColor { get; private set; } = Color.white;
     private float avisoHasta;
+    public float avisoDesde { get; private set; }
     public bool HayAviso => !string.IsNullOrEmpty(aviso) && Time.unscaledTime < avisoHasta;
 
     private void Avisar(string texto, Color c, float seg = 2.6f)
     {
         aviso = texto; avisoColor = c; avisoHasta = Time.unscaledTime + seg;
+        avisoDesde = Time.unscaledTime;
+        picto = Picto.Ninguno;
+    }
+
+    // ---------- Pictogramas (menos texto, más imágenes) ----------
+    // El HUD dibuja el aviso como DIBUJO: residuo → contenedor, ✔ o ✖.
+    public enum Picto { Ninguno, Recoger, Acierto, Error, Lleno, Tira }
+    public Picto picto { get; private set; }
+    public TipoResiduo pictoResiduo { get; private set; }
+    public TipoResiduo pictoBote { get; private set; }
+    public int pictoNum { get; private set; }
+    public int pictoMulti { get; private set; }
+    public int PasoTutorial => pasoTutorial;
+    /// <summary>Tira de iconos del aviso: nombre de icono, "r:N" = residuo N, "c:N" = tacho N.</summary>
+    public string[] pictoTira { get; private set; }
+
+    /// <summary>Aviso en DIBUJOS: una fila de iconos + 2 o 3 palabras.</summary>
+    private void AvisarTira(string texto, Color c, float seg, params string[] iconos)
+    {
+        Avisar(texto, c, seg);
+        picto = Picto.Tira; pictoTira = iconos;
+    }
+
+    // Tarjeta de presentación de zona (título grande animado al entrar).
+    public float tarjetaZonaDesde { get; private set; } = -100f;
+
+    private void PonerPicto(Picto p, TipoResiduo residuo, TipoResiduo bote, int num = 0, int multi = 1)
+    {
+        picto = p; pictoResiduo = residuo; pictoBote = bote; pictoNum = num; pictoMulti = multi;
     }
 
     public int zonaActual { get; private set; }
@@ -164,11 +194,25 @@ public class GameManager : MonoBehaviour
     private static readonly float[] FACTOR_TIEMPO = { 1.00f, 0.78f, 1.12f };
     private static readonly float[] FACTOR_SUCIO  = { 0.80f, 1.45f, 1.10f };
 
+    // ---------- Dificultad (Ajustes): 0 Fácil · 1 Normal · 2 Difícil ----------
+    public static readonly string[] NOMBRE_DIFICULTAD = { "Fácil", "Normal", "Difícil" };
+    private static readonly float[] DIF_TIEMPO = { 1.3f, 1f, 0.85f };
+    private static readonly float[] DIF_SUCIO  = { 0.65f, 1f, 1.3f };
+    private static readonly int[]   DIF_VIDAS  = { 5, 3, 2 };
+    private static readonly float[] DIF_ENEMIGOS = { 0.7f, 1f, 1.25f };
+    public static int Dificultad
+    {
+        get { return Mathf.Clamp(PlayerPrefs.GetInt("guardian_dificultad", 1), 0, 2); }
+        set { PlayerPrefs.SetInt("guardian_dificultad", Mathf.Clamp(value, 0, 2)); }
+    }
+    /// <summary>Agresividad de enemigos (1 = normal). Más alto = atacan más seguido.</summary>
+    public static float FactorEnemigos => DIF_ENEMIGOS[Dificultad];
+
     public float TiempoLimite
     {
         get
         {
-            float f = FACTOR_TIEMPO[Mathf.Clamp(zonaActual, 0, FACTOR_TIEMPO.Length - 1)];
+            float f = FACTOR_TIEMPO[Mathf.Clamp(zonaActual, 0, FACTOR_TIEMPO.Length - 1)] * DIF_TIEMPO[Dificultad];
             return Mathf.Max(80f, (tiempoLimiteBase - (nivel - 1) * 15f) * f);
         }
     }
@@ -177,7 +221,7 @@ public class GameManager : MonoBehaviour
     {
         get
         {
-            float f = FACTOR_SUCIO[Mathf.Clamp(zonaActual, 0, FACTOR_SUCIO.Length - 1)];
+            float f = FACTOR_SUCIO[Mathf.Clamp(zonaActual, 0, FACTOR_SUCIO.Length - 1)] * DIF_SUCIO[Dificultad];
             return (subeContaminacionBase + (nivel - 1) * 0.15f) * f;
         }
     }
@@ -201,6 +245,7 @@ public class GameManager : MonoBehaviour
     {
         contaminacion = contaminacionInicial;
         tiempoRestante = TiempoLimite;
+        maxVidas = DIF_VIDAS[Dificultad];
         vidas = maxVidas;
         estado = Estado.Menu;
     }
@@ -210,8 +255,12 @@ public class GameManager : MonoBehaviour
         if (t != null && !todas.Contains(t)) todas.Add(t);
     }
 
+    /// <summary>Sube cada vez que empieza o se reinicia un nivel (los sistemas regeneran lo suyo).</summary>
+    public int partidaId { get; private set; }
+
     private void ResetNivel()
     {
+        partidaId++;
         // Cada nivel usa una zona distinta de la ciudad.
         zonaActual = (nivel - 1) % Mathf.Max(1, numZonas);
 
@@ -250,6 +299,7 @@ public class GameManager : MonoBehaviour
         leccionHasta = 0f;
         contaminacion = contaminacionInicial;
         tiempoRestante = TiempoLimite;
+        maxVidas = DIF_VIDAS[Dificultad];
         vidas = maxVidas;
         perdioPorTiempo = false;
         pausado = false;
@@ -259,7 +309,13 @@ public class GameManager : MonoBehaviour
         AlejarBasuraDelInicio();
 
         // Presentación de la zona: cada nivel enseña algo del problema real.
-        Avisar(IntroZona(zonaActual), new Color(0.65f, 0.90f, 1f), 6.5f);
+        tarjetaZonaDesde = Time.unscaledTime;
+        switch (zonaActual)
+        {
+            case 0:  AvisarTira("Zona segura", new Color(0.55f, 0.95f, 0.7f), 6f, "peaton", "r:0", "r:1", "r:2", "r:3", "r:4"); break;
+            case 1:  AvisarTira("¡Menos tiempo!", new Color(1f, 0.75f, 0.35f), 6f, "reloj", "carro", "camion", "rata", "humo"); break;
+            default: AvisarTira("¡Entra al río!", new Color(0.6f, 0.85f, 1f), 6f, "rio", "r:0", "rey", "humo"); break;
+        }
     }
 
     /// <summary>
@@ -368,8 +424,7 @@ public class GameManager : MonoBehaviour
         puntaje = 0;
         ResetNivel();
         estado = Estado.Jugando;
-        Avisar("MODO RECORRIDO · sin tiempo ni contaminación · pulsa C para ensuciar la ciudad",
-               new Color(0.62f, 0.90f, 1f), 8f);
+        AvisarTira("C = ensuciar / limpiar", new Color(0.62f, 0.90f, 1f), 8f, "mapa", "reloj", "ok");
         OnCambio?.Invoke();
     }
 
@@ -428,8 +483,7 @@ public class GameManager : MonoBehaviour
             if (!alarmaDada && contaminacion >= maxContaminacion * 0.8f)
             {
                 alarmaDada = true;
-                Avisar("¡La contaminación pasó el 80 %! Recoge lo que queda en la calle",
-                       new Color(1f, 0.42f, 0.34f), 4.5f);
+                AvisarTira("¡80 %!", new Color(1f, 0.42f, 0.34f), 4.5f, "contaminacion", "error");
             }
 
             if (contaminacion >= maxContaminacion) { Terminar(false, false); return; }
@@ -449,17 +503,17 @@ public class GameManager : MonoBehaviour
         switch (pasoTutorial)
         {
             case 0:
-                pista = "1 · Camina con W A S D y pasa por encima de un residuo para recogerlo";
+                pista = "Recoge la basura";
                 if (cargaActual > 0) pasoTutorial = 1;
                 break;
 
             case 1:
-                pista = "2 · Mira el color en tu mochila y busca ESE contenedor en el mapa de la derecha";
+                pista = "Llévala al tacho de SU color";
                 if (aciertos > 0) { pasoTutorial = 2; tutoHasta = Time.unscaledTime + 7f; }
                 break;
 
             case 2:
-                pista = "¡Eso es segregar en la fuente! Limpia la zona antes de que suba la contaminación";
+                pista = "¡Bien segregado!";
                 if (Time.unscaledTime > tutoHasta) pasoTutorial = 3;
                 break;
 
@@ -495,8 +549,7 @@ public class GameManager : MonoBehaviour
 
         extras++;
         basuraTotal++;
-        Avisar("Un vecino botó " + Residuo.Nombre(t.tipo).ToLower() + " a la vereda · recógelo",
-               new Color(1f, 0.70f, 0.32f), 3f);
+        AvisarTira("¡Recógelo!", new Color(1f, 0.70f, 0.32f), 3f, "peaton", "flecha", "r:" + (int)t.tipo);
         OnCambio?.Invoke();
         return true;
     }
@@ -507,12 +560,13 @@ public class GameManager : MonoBehaviour
         if (estado != Estado.Jugando) return false;
         if (carga.Count >= capacidadCarga)
         {
-            Avisar("Mochila llena · lleva los residuos a su contenedor",
-                   new Color(1f, 0.72f, 0.3f));
+            Avisar("¡Mochila llena!", new Color(1f, 0.72f, 0.3f));
+            PonerPicto(Picto.Lleno, t, t);
             return false;
         }
         carga.Add(t);
-        Avisar(Residuo.Nombre(t) + " → contenedor " + Residuo.ColorNTP(t), Residuo.Tinte(t), 2.2f);
+        Avisar(Residuo.Nombre(t), Residuo.Tinte(t), 2.2f);
+        PonerPicto(Picto.Recoger, t, t);
         OnCambio?.Invoke();
         return true;
     }
@@ -563,6 +617,7 @@ public class GameManager : MonoBehaviour
             Avisar("✔ " + n + " de " + Residuo.Nombre(acepta) + " bien segregado   +" + ganado + extra
                    + (quedan.Length > 0 ? "   ·   Te queda: " + quedan : ""),
                    new Color(0.4f, 1f, 0.6f), quedan.Length > 0 ? 4f : 2.6f);
+            PonerPicto(Picto.Acierto, acepta, acepta, ganado, multi);
 
             // El tono sube con la racha: se oye que vas bien sin mirar el HUD.
             float tono = Mathf.Min(1.0f + (racha - 1) * 0.06f, 1.55f);
@@ -577,12 +632,14 @@ public class GameManager : MonoBehaviour
         else if (carga.Count > 0)
         {
             errores++;
+            TipoResiduo llevaba = carga[0];
             if (racha >= 3)
-                Avisar("Se cort\u00f3 la racha de " + racha, new Color(1f, 0.72f, 0.4f), 2f);
+                AvisarTira("Racha perdida", new Color(1f, 0.72f, 0.4f), 2f, "fuego", "error");
             racha = 0;
             GuardianAudio.EnPantalla(GuardianAudio.Error, 0.55f, 0.95f, 1.05f);
             Avisar("✖ Contenedor " + Residuo.ColorNTP(acepta) + " = " + Residuo.Nombre(acepta)
-                   + " (" + Residuo.Ejemplos(acepta) + ")", new Color(1f, 0.5f, 0.45f), 3f);
+                   + " (" + Residuo.Ejemplos(acepta) + ")", new Color(1f, 0.5f, 0.45f), 3.2f);
+            PonerPicto(Picto.Error, llevaba, acepta);
 
             // El aviso dice cual era el contenedor; la LECCION dice por que
             // importa. Decir solo el color ensena a memorizar colores, y eso es
@@ -592,8 +649,7 @@ public class GameManager : MonoBehaviour
         }
         else
         {
-            Avisar("Contenedor " + Residuo.ColorNTP(acepta) + " · " + Residuo.Nombre(acepta),
-                   Residuo.Tinte(acepta), 1.8f);
+            AvisarTira(Residuo.ColorNTP(acepta), Residuo.Tinte(acepta), 1.8f, "c:" + (int)acepta, "r:" + (int)acepta);
         }
 
         OnCambio?.Invoke();
@@ -622,6 +678,7 @@ public class GameManager : MonoBehaviour
     public string Rango()
     {
         int tasa = TasaSegregacion;
+        if (aciertos + errores == 0) return "APRENDIZ DE GUARDIÁN";        // no segregó nada: no hay rango que dar
         if (tasa >= 95 && errores == 0 && mejorRacha >= 8) return "GUARDIÁN DE ORO DEL SHULLCAS";
         if (tasa >= 85) return "GUARDIÁN DE PLATA";
         if (tasa >= 70) return "GUARDIÁN DE BRONCE";
@@ -632,6 +689,7 @@ public class GameManager : MonoBehaviour
     public Color ColorRango()
     {
         int tasa = TasaSegregacion;
+        if (aciertos + errores == 0) return new Color(0.7f, 0.75f, 0.8f);
         if (tasa >= 95 && errores == 0 && mejorRacha >= 8) return new Color(1f, 0.84f, 0.30f);
         if (tasa >= 85) return new Color(0.86f, 0.90f, 0.96f);
         if (tasa >= 70) return new Color(0.88f, 0.62f, 0.36f);
@@ -659,8 +717,7 @@ public class GameManager : MonoBehaviour
         puntaje += 25;
         contaminacion = Mathf.Max(0f, contaminacion - 6f);
         GuardianAudio.EnPantalla(GuardianAudio.Bonus, 0.55f, 1.02f, 1.10f);
-        Avisar("\ud83d\ude4f El vecino recogi\u00f3 lo que bot\u00f3   +25 \u00b7 evitar que ensucien vale m\u00e1s que limpiar",
-               new Color(0.5f, 1f, 0.72f), 3.4f);
+        AvisarTira("+25", new Color(0.5f, 1f, 0.72f), 3f, "peaton", "ok", "estrella");
         OnCambio?.Invoke();
         if (recicladas >= basuraTotal) ZonaLimpia();
     }
@@ -688,8 +745,7 @@ public class GameManager : MonoBehaviour
 
         puntaje += 2;
         contaminacion = Mathf.Max(0f, contaminacion - 2f);
-        Avisar("🧹 Limpieza municipal recogió lo que botaron · limpiar no reemplaza segregar",
-               new Color(0.55f, 0.78f, 1f), 3f);
+        AvisarTira("Limpieza municipal", new Color(0.55f, 0.78f, 1f), 3f, "camion", "reciclaje");
         OnCambio?.Invoke();
         if (recicladas >= basuraTotal) ZonaLimpia();
     }
@@ -709,8 +765,7 @@ public class GameManager : MonoBehaviour
         proximoSusto = Time.time + 6f;
 
         puntaje = Mathf.Max(0, puntaje - 3);
-        Avisar("¡Cuidado! Estás en la pista · cruza por el crucero peatonal",
-               new Color(1f, 0.72f, 0.30f), 3f);
+        AvisarTira("¡Usa el crucero!", new Color(1f, 0.72f, 0.30f), 3f, "carro", "error", "flecha", "cebra");
         OnCambio?.Invoke();
     }
 
@@ -725,6 +780,14 @@ public class GameManager : MonoBehaviour
         OnCambio?.Invoke();
     }
 
+    /// <summary>Aviso público con iconos (lo usan enemigos, bici, camión...).</summary>
+    public void AvisoPublico(string texto, Color c, float seg, params string[] iconos)
+    {
+        if (estado != Estado.Jugando) return;
+        AvisarTira(texto, c, seg, iconos);
+        OnCambio?.Invoke();
+    }
+
     /// <summary>
     /// Ya no queda basura en la zona. En vez de terminar de golpe, el nivel pide
     /// el último paso real del ciclo: llevar lo recogido al punto de acopio.
@@ -735,8 +798,7 @@ public class GameManager : MonoBehaviour
 
         esperandoAcopio = true;
         limiteAcopio = Time.time + 80f;      // red de seguridad: cierra solo
-        Avisar("¡Zona limpia! Ahora lleva la jornada al PUNTO DE ACOPIO (míralo en el mapa)",
-               new Color(0.55f, 1f, 0.78f), 7f);
+        AvisarTira("¡Al punto de acopio!", new Color(0.55f, 1f, 0.78f), 7f, "ok", "camion", "flecha", "pin");
         OnCambio?.Invoke();
     }
 
@@ -746,7 +808,7 @@ public class GameManager : MonoBehaviour
         if (!esperandoAcopio || estado != Estado.Jugando) return;
         puntaje += 50;
         GuardianAudio.EnPantalla(GuardianAudio.Acopio, 0.75f);
-        Avisar("Entregado en el punto de acopio · +50", new Color(0.5f, 1f, 0.72f), 3f);
+        AvisarTira("+50", new Color(0.5f, 1f, 0.72f), 3f, "pin", "ok", "estrella");
         Terminar(true, false);
     }
 
@@ -760,8 +822,7 @@ public class GameManager : MonoBehaviour
         if (estado != Estado.Jugando || modoRecorrido) return;
 
         puntaje = Mathf.Max(0, puntaje - 5);
-        Avisar("Estás cruzando con el semáforo en VERDE para los autos · espera tu luz",
-               new Color(1f, 0.55f, 0.30f), 3.5f);
+        AvisarTira("¡Espera tu luz!", new Color(1f, 0.55f, 0.30f), 3.5f, "semaforo", "error", "carro");
         OnCambio?.Invoke();
     }
 
@@ -791,8 +852,7 @@ public class GameManager : MonoBehaviour
                 ti.gameObject.SetActive(true);
                 robado = t;
                 racha = 0;
-                Avisar("¡Una rata te robó " + Residuo.Nombre(t).ToLower() + "! Recógelo otra vez",
-                       new Color(1f, 0.6f, 0.35f), 3f);
+                AvisarTira("¡Te robó!", new Color(1f, 0.6f, 0.35f), 3f, "rata", "flecha", "r:" + (int)t);
                 OnCambio?.Invoke();
                 return true;
             }
@@ -817,13 +877,25 @@ public class GameManager : MonoBehaviour
         if (contaminacion >= maxContaminacion) Terminar(false, false);
     }
 
+    // ---------- Poderes (GuardianPoderes) ----------
+    public float escudoHasta { get; private set; } = -1f;
+    public bool TieneEscudo => Time.time < escudoHasta;
+    public void ActivarEscudo(float seg) { escudoHasta = Time.time + seg; }
+    public void SumarTiempo(float seg)
+    {
+        if (estado != Estado.Jugando || modoRecorrido) return;
+        tiempoRestante += seg;
+        OnCambio?.Invoke();
+    }
+
     public void PerderVida()
     {
         if (estado != Estado.Jugando || modoRecorrido) return;
+        if (TieneEscudo) return;                                   // el escudo lo protege
         vidas--;
         GuardianAudio.EnPantalla(GuardianAudio.Vida, 0.75f, 0.90f, 1.05f);
         contaminacion = Mathf.Min(maxContaminacion, contaminacion + 8f);
-        Avisar("¡Cuidado con el tráfico!", new Color(1f, 0.5f, 0.45f), 2f);
+        AvisarTira("¡Cuidado!", new Color(1f, 0.5f, 0.45f), 2f, "carro", "error", "corazon_off");
         OnCambio?.Invoke();
         if (vidas <= 0) Terminar(false, false);
     }

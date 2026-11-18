@@ -40,9 +40,8 @@ public class CamionRecolector : MonoBehaviour
             if (!avisado)
             {
                 avisado = true;
-                gm.AvisoPublico(
-                    "El camión municipal se lleva lo que segregaste al punto de acopio",
-                    new Color(0.55f, 0.90f, 1f), 4.5f);
+                gm.AvisoPublico("Al punto de acopio", new Color(0.55f, 0.90f, 1f), 4.5f,
+                                "contenedor", "flecha", "camion", "flecha", "pin");
             }
 
             proximo = Time.time + 7f;   // no lo repite en cada contenedor de la cuadra

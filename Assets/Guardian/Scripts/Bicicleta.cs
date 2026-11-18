@@ -106,7 +106,7 @@ public class Bicicleta : MonoBehaviour
         SeguirAlJugador();
 
         GuardianAudio.EnPunto(GuardianAudio.SubirBici, transform.position, 0.6f);
-        Avisar("🚲 En bicicleta · E para bajar · T para el timbre");
+        Avisar("E = bajar · T = timbre", "bici", "ok");
     }
 
     private void Bajar()
@@ -136,7 +136,7 @@ public class Bicicleta : MonoBehaviour
         }
 
         GuardianAudio.EnPunto(GuardianAudio.SubirBici, transform.position, 0.5f);
-        Avisar("Bicicleta estacionada");
+        Avisar("Estacionada", "bici", "pin");
     }
 
     private void SeguirAlJugador()
@@ -153,10 +153,10 @@ public class Bicicleta : MonoBehaviour
             GuardianAudio.EnPunto(GuardianAudio.Timbre, transform.position, volumenTimbre);
     }
 
-    private void Avisar(string texto)
+    private void Avisar(string texto, params string[] iconos)
     {
         GameManager gm = GameManager.Instance;
-        if (gm != null) gm.AvisoPublico(texto, new Color(0.62f, 0.92f, 1f), 3f);
+        if (gm != null) gm.AvisoPublico(texto, new Color(0.62f, 0.92f, 1f), 3f, iconos);
     }
 
     // --- Teclas (funciona con el sistema de entrada viejo y con el nuevo) ---
@@ -195,7 +195,6 @@ public class Bicicleta : MonoBehaviour
         if (gm == null || gm.estado != GameManager.Estado.Jugando) return;
         if (gm.HayAviso) return;                    // no pisar otros avisos del juego
 
-        gm.AvisoPublico("Pulsa E para subir a la bicicleta",
-                        new Color(0.62f, 0.92f, 1f), 1.2f);
+        gm.AvisoPublico("E = subir", new Color(0.62f, 0.92f, 1f), 1.2f, "bici");
     }
 }

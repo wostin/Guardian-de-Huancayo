@@ -2273,3 +2273,7 @@ Thumbs.db
 !/Assets/Guardian/Editor/GuardianRepararAnimaciones.cs.meta
 # Sin estas animaciones los personajes quedan hundidos / inclinados (pose por defecto)
 !/Assets/DenysAlmaral/CityPeople/Animations/**
+
+# Todos los scripts del juego
+!/Assets/Guardian/Scripts/*
+!/Assets/Guardian/Editor/*
