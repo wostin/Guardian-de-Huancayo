@@ -51,6 +51,7 @@ public class GuardianPulido : MonoBehaviour
 
     // ---------- polvo ----------
     private ParticleSystem polvo;
+    private bool avisoAterrizaje, avisoCorrer;
 
     // ---------- sonido ----------
     private static readonly float[] PENTA = { 523f, 587f, 659f, 784f, 880f, 1046f, 1175f, 1318f, 1568f };
@@ -115,6 +116,7 @@ public class GuardianPulido : MonoBehaviour
             if (hips != null) escalaHips = hips.localScale;
         }
         CrearPolvo();
+        Debug.Log("[GuardianPulido] listo: humanoide=" + (anim != null && anim.isHuman) + " columna=" + (spine != null) + " cabeza=" + (head != null) + " cadera=" + (hips != null) + " polvo=" + (polvo != null));
         return anim != null;
     }
 
@@ -212,6 +214,7 @@ public class GuardianPulido : MonoBehaviour
                 polvo.transform.position = jugador.position + Vector3.up * 0.05f;
                 polvo.Emit(10 + Mathf.RoundToInt(squash * 8f));
             }
+            if (!avisoAterrizaje) { avisoAterrizaje = true; Debug.Log("[GuardianPulido] aterrizaje: polvo y aplaste OK"); }
             GuardianAudio.EnPunto(GuardianAudio.Pitido(110f), jugador.position, 0.35f * squash, 0.8f, 0.9f);
         }
         if (!aire) tiempoEnAire = 0f;
@@ -239,6 +242,7 @@ public class GuardianPulido : MonoBehaviour
         relojPolvo = 0.16f;
         polvo.transform.position = jugador.position - jugador.forward * 0.25f + Vector3.up * 0.05f;
         polvo.Emit(2);
+        if (!avisoCorrer) { avisoCorrer = true; Debug.Log("[GuardianPulido] corriendo: polvo OK"); }
     }
 
     private void CrearPolvo()
