@@ -135104,7 +135104,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 3044185594731085938, guid: 12ecde64c5283c043ad95b9c95e1254a, type: 3}
       propertyPath: m_LocalPosition.y
-      value: 1.92
+      value: 0.19999993
       objectReference: {fileID: 0}
     - target: {fileID: 3044185594731085938, guid: 12ecde64c5283c043ad95b9c95e1254a, type: 3}
       propertyPath: m_LocalPosition.z
@@ -136056,7 +136056,7 @@ Transform:
   m_GameObject: {fileID: 692548754}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: 0.942655, z: -0, w: 0.3337686}
-  m_LocalPosition: {x: 51.65934, y: 1.9350019, z: 75.05022}
+  m_LocalPosition: {x: 51.65934, y: 0.19999993, z: 75.05022}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -162517,7 +162517,7 @@ TextMesh:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 873473908}
-  m_Text: 'VERDE
+  m_Text: 'PLOMO
 
     VIDRIO'
   m_OffsetZ: 0
@@ -183302,7 +183302,7 @@ TextMesh:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1002640454}
-  m_Text: 'VERDE
+  m_Text: 'PLOMO
 
     VIDRIO'
   m_OffsetZ: 0
@@ -201192,7 +201192,7 @@ TextMesh:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1106969166}
-  m_Text: 'VERDE
+  m_Text: 'PLOMO
 
     VIDRIO'
   m_OffsetZ: 0
@@ -300133,7 +300133,7 @@ Transform:
   m_GameObject: {fileID: 1644026824}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0.7071068, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: 188.3, y: 1.9550018, z: 90}
+  m_LocalPosition: {x: 188.3, y: 0.20000005, z: 90}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -315883,7 +315883,7 @@ Transform:
   m_GameObject: {fileID: 1727803680}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0.7071068, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: 128.3, y: 1.7550011, z: 20}
+  m_LocalPosition: {x: 128.3, y: 0.19000018, z: 20}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -371850,7 +371850,7 @@ Transform:
   m_GameObject: {fileID: 2048776336}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: 0.7071068, z: -0, w: 0.7071068}
-  m_LocalPosition: {x: 171.7, y: 0.56, z: 110}
+  m_LocalPosition: {x: 171.7, y: 0.20000005, z: 110}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:

@@ -6451,7 +6451,7 @@ public static class GuardianSetupEditor
     /// <summary>Cartel encima del contenedor: color de la norma + qué se echa ahí.</summary>
     private static void EtiquetaBote(GameObject bote, int tipo, int zona, Vector3 mira)
     {
-        string[] colorNombre = { "BLANCO", "VERDE", "AZUL", "AMARILLO", "MARRON" };
+        string[] colorNombre = { "BLANCO", "PLOMO", "AZUL", "AMARILLO", "MARRON" };
 
         GameObject raiz = new GameObject("EtiquetaBote_z" + zona + "_" + tipo);
         raiz.transform.position = bote.transform.position;
