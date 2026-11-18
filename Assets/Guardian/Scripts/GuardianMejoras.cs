@@ -125,6 +125,7 @@ public class GuardianMejoras : MonoBehaviour
         if (Application.isMobilePlatform) Application.targetFrameRate = 30;
         PrepararMisiones();
 
+        RecolorearVidrio();
         srcPajaros = Fuente(Pajaros());
         srcMoscas = Fuente(Moscas());
     }
@@ -198,6 +199,8 @@ public class GuardianMejoras : MonoBehaviour
     {
         if (gm == null || gm.modoRecorrido) return;
         cadena = 0;
+        // Lo que quedó tirado en la Plaza o el Mercado baja por el Shullcas.
+        if (Zona() < 2) deudaRio = Mathf.Min(deudaRio + gm.basuraEnSuelo, 8);
         if (!gano) return;
 
         int zona = Zona();
@@ -240,6 +243,7 @@ public class GuardianMejoras : MonoBehaviour
             Ensuciador.Convencidos = 0;
             foreach (Ensuciador e in FindObjectsByType<Ensuciador>()) e.convencido = false;
             cartelHasta = Time.unscaledTime + 6f;
+            PrepararNivel();
             if (!gm.modoRecorrido && PlayerPrefs.GetInt("guardian_pretest", -1) < 0) EmpezarTest(Test.Pre);
         }
         estadoAnterior = gm.estado;
@@ -259,9 +263,132 @@ public class GuardianMejoras : MonoBehaviour
         if (actual != null && preguntaConTiempo && Time.unscaledTime > preguntaHasta)
             Responder(-1);
 
-        if (jugando) Pudrir();
+        if (jugando) { Pudrir(); Lavar(); }
         Reputacion();
         AudioAmbiente(jugando);
+    }
+
+    // =====================================================================
+    //  NTP 900.058:2019 · el vidrio va en PLOMO (ámbito no municipal)
+    // =====================================================================
+    private void RecolorearVidrio()
+    {
+        Color plomo = Residuo.Tinte(TipoResiduo.Vidrio);
+        foreach (RecycleBin b in FindObjectsByType<RecycleBin>(FindObjectsInactive.Include))
+        {
+            if (b.acepta != TipoResiduo.Vidrio) continue;
+            foreach (Renderer r in b.GetComponentsInChildren<Renderer>(true))
+            {
+                foreach (Material m in r.materials)
+                {
+                    string prop = m.HasProperty("_BaseColor") ? "_BaseColor" : m.HasProperty("_Color") ? "_Color" : null;
+                    if (prop == null) continue;
+                    Color c = m.GetColor(prop);
+                    if (c.g > c.r + 0.12f && c.g > c.b + 0.08f) m.SetColor(prop, new Color(plomo.r, plomo.g, plomo.b, c.a));
+                }
+            }
+            foreach (TextMesh t in b.GetComponentsInChildren<TextMesh>(true))
+                t.text = t.text.Replace("VERDE", "PLOMO").Replace("Verde", "Plomo");
+        }
+        foreach (TextMesh t in FindObjectsByType<TextMesh>(FindObjectsInactive.Include))
+            if (t.text.Contains("VIDRIO") && t.text.Contains("VERDE")) t.text = t.text.Replace("VERDE", "PLOMO");
+    }
+
+    // =====================================================================
+    //  RÍO CON MEMORIA y LIMPIO Y SECO
+    // =====================================================================
+    private static int deudaRio;
+    private readonly List<TrashItem> delRio = new List<TrashItem>();
+    private readonly List<TrashItem> sucios = new List<TrashItem>();
+    private readonly Dictionary<TrashItem, float> lavado = new Dictionary<TrashItem, float>();
+    private MaterialPropertyBlock mpbSucio;
+    private Transform jugador;
+
+    private void PrepararNivel()
+    {
+        // 1) Lo de la partida anterior se limpia.
+        foreach (TrashItem t in sucios) if (t != null) Ensuciar(t, false);
+        sucios.Clear(); lavado.Clear();
+        foreach (TrashItem t in delRio)
+            if (t != null) { if (t.gameObject.activeSelf) gm.basuraTotal--; Destroy(t.gameObject); }
+        delRio.Clear();
+        if (gm.nivel <= 1) deudaRio = 0;          // partida nueva
+
+        List<TrashItem> zona = new List<TrashItem>();
+        foreach (TrashItem t in FindObjectsByType<TrashItem>())
+            if (t.gameObject.activeInHierarchy && t.zona == gm.zonaActual) zona.Add(t);
+        if (zona.Count == 0) return;
+
+        // 2) Ribera: aparece lo que dejaste en las zonas de arriba.
+        if (gm.zonaActual == 2 && deudaRio > 0)
+        {
+            for (int i = 0; i < deudaRio; i++)
+            {
+                TrashItem baseT = zona[Random.Range(0, zona.Count)];
+                Vector2 d = Random.insideUnitCircle.normalized * Random.Range(2f, 5f);
+                Vector3 p = baseT.transform.position + new Vector3(d.x, 3f, d.y);
+                if (Physics.Raycast(p, Vector3.down, out RaycastHit h, 10f, ~0, QueryTriggerInteraction.Ignore)) p = h.point + Vector3.up * 0.15f;
+                else p.y = baseT.transform.position.y;
+                TrashItem c = Instantiate(baseT, p, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), baseT.transform.parent);
+                c.zona = 2;
+                c.tipo = (TipoResiduo)Random.Range(0, TIPOS);
+                c.gameObject.SetActive(true);
+                gm.RegistrarBasura(c);
+                gm.basuraTotal++;
+                delRio.Add(c);
+                zona.Add(c);
+            }
+            gm.AvisoPublico("El río trajo " + deudaRio + " residuos que quedaron en la Plaza y el Mercado.", new Color(0.55f, 0.8f, 1f), 6f);
+        }
+
+        // 3) Limpio y seco: un tercio de los plásticos, vidrios y metales viene sucio.
+        foreach (TrashItem t in zona)
+        {
+            if (t.tipo == TipoResiduo.Organico || t.tipo == TipoResiduo.Papel) continue;
+            if (Random.value < 0.33f) { Ensuciar(t, true); sucios.Add(t); lavado[t] = 0f; }
+        }
+    }
+
+    private void Ensuciar(TrashItem t, bool sucio)
+    {
+        Collider c = t.GetComponent<Collider>();
+        if (c != null) c.enabled = !sucio;            // sucio no se puede recoger
+        if (mpbSucio == null) mpbSucio = new MaterialPropertyBlock();
+        foreach (Renderer r in t.GetComponentsInChildren<Renderer>())
+        {
+            if (sucio)
+            {
+                mpbSucio.Clear();
+                mpbSucio.SetColor("_BaseColor", new Color(0.42f, 0.32f, 0.2f));
+                mpbSucio.SetColor("_Color", new Color(0.42f, 0.32f, 0.2f));
+                r.SetPropertyBlock(mpbSucio);
+            }
+            else r.SetPropertyBlock(null);
+        }
+    }
+
+    private void Lavar()
+    {
+        if (sucios.Count == 0) return;
+        if (jugador == null) { GameObject pj = GameObject.FindGameObjectWithTag("Player"); if (pj != null) jugador = pj.transform; }
+        if (jugador == null) return;
+        for (int i = sucios.Count - 1; i >= 0; i--)
+        {
+            TrashItem t = sucios[i];
+            if (t == null || !t.gameObject.activeInHierarchy) { sucios.RemoveAt(i); continue; }
+            float d = Vector3.Distance(jugador.position, t.transform.position);
+            float k = lavado[t];
+            k = d < 2f ? k + Time.deltaTime / 1.5f : Mathf.Max(0f, k - Time.deltaTime * 0.5f);
+            lavado[t] = k;
+            if (k >= 1f)
+            {
+                Ensuciar(t, false);
+                sucios.RemoveAt(i);
+                Celebrar(t.transform.position + Vector3.up * 0.5f, new Color(0.45f, 0.75f, 1f), 18);
+                GuardianAudio.EnPunto(GuardianAudio.Pitido(1400f), t.transform.position, 0.3f);
+                gm.AvisoPublico("Enjuagado. Limpio y seco sí se recicla.", new Color(0.55f, 0.85f, 1f), 2f);
+            }
+        }
     }
 
     // =====================================================================
@@ -718,6 +845,26 @@ public class GuardianMejoras : MonoBehaviour
             Rect r = new Rect(W * 0.5f - 110 * s, 134 * s, 220 * s, 26 * s);
             Caja(r, 0.6f);
             GUI.Label(r, "Vecinos convencidos: " + Ensuciador.Convencidos, E(Mathf.RoundToInt(13 * s), new Color(0.55f, 1f, 0.6f), TextAnchor.MiddleCenter));
+        }
+
+        // ---- Residuos sucios: etiqueta y barra de enjuague ----
+        if (jugando && sucios.Count > 0 && Camera.main != null && actual == null)
+        {
+            Camera cam = Camera.main;
+            foreach (TrashItem t in sucios)
+            {
+                if (t == null) continue;
+                Vector3 sp = cam.WorldToScreenPoint(t.transform.position + Vector3.up * 0.9f);
+                if (sp.z <= 0f || sp.z > 18f) continue;
+                float y = H - sp.y;
+                Rect r = new Rect(sp.x - 46 * s, y - 14 * s, 92 * s, 22 * s);
+                Caja(r, 0.7f);
+                float k = lavado.TryGetValue(t, out float v) ? v : 0f;
+                Color c0 = GUI.color; GUI.color = new Color(0.45f, 0.75f, 1f, 0.9f);
+                GUI.DrawTexture(new Rect(r.x + 2 * s, r.yMax - 4 * s, (r.width - 4 * s) * k, 3 * s), fondo);
+                GUI.color = c0;
+                GUI.Label(r, k > 0.01f ? "ENJUAGANDO" : "SUCIO · acércate", E(Mathf.RoundToInt(11 * s), new Color(1f, 0.85f, 0.6f), TextAnchor.MiddleCenter));
+            }
         }
 
         // ---- Misiones del día (al empezar o al cumplir una) ----

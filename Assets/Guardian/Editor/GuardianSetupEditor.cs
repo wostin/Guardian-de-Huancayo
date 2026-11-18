@@ -33,7 +33,7 @@ public static class GuardianSetupEditor
             TBASE + "Garbage/Gallon/Gallon 2 plastic.prefab",
             TBASE + "Garbage/Gallon/Gallon 20L.prefab",
         },
-        // 1 · VIDRIO (contenedor VERDE)
+        // 1 · VIDRIO (contenedor PLOMO)
         new string[] {
             TBASE + "Garbage/Bottles/1/Bottle 1 green glass.prefab",
             TBASE + "Garbage/Bottles/1/Bottle 1 red glass.prefab",
@@ -79,7 +79,7 @@ public static class GuardianSetupEditor
     // Colores oficiales de la NTP 900.058-2019 (los mismos que usa el HUD).
     private static readonly Color[] COLOR_NTP = {
         new Color(0.94f, 0.94f, 0.94f),   // BLANCO   · plástico
-        new Color(0.20f, 0.72f, 0.33f),   // VERDE    · vidrio
+        new Color(0.56f, 0.58f, 0.62f),   // PLOMO    · vidrio (NTP 900.058:2019, no municipal)
         new Color(0.18f, 0.48f, 0.85f),   // AZUL     · papel y cartón
         new Color(0.96f, 0.78f, 0.13f),   // AMARILLO · metales
         new Color(0.55f, 0.36f, 0.20f),   // MARRÓN   · orgánicos
@@ -933,7 +933,7 @@ public static class GuardianSetupEditor
             "  Recoge los residuos de la calle y llevalos AL CONTENEDOR DE SU COLOR,\r\n" +
             "  segun la Norma Tecnica Peruana NTP 900.058-2019:\r\n" +
             "    BLANCO   - plastico (botellas, envases, bolsas)\r\n" +
-            "    VERDE    - vidrio (botellas, frascos)\r\n" +
+            "    PLOMO    - vidrio (botellas, frascos)\r\n" +
             "    AZUL     - papel y carton\r\n" +
             "    AMARILLO - metales (latas, chatarra)\r\n" +
             "    MARRON   - organicos (restos de comida, cascaras)\r\n" +

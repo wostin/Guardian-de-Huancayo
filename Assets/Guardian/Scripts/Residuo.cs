@@ -43,7 +43,7 @@ public static class Residuo
         switch (t)
         {
             case TipoResiduo.Plastico: return "BLANCO";
-            case TipoResiduo.Vidrio:   return "VERDE";
+            case TipoResiduo.Vidrio:   return "PLOMO";   // NTP 900.058:2019, ámbito no municipal
             case TipoResiduo.Papel:    return "AZUL";
             case TipoResiduo.Metal:    return "AMARILLO";
             default:                   return "MARRÓN";
@@ -56,7 +56,7 @@ public static class Residuo
         switch (t)
         {
             case TipoResiduo.Plastico: return new Color(0.94f, 0.94f, 0.94f);
-            case TipoResiduo.Vidrio:   return new Color(0.20f, 0.72f, 0.33f);
+            case TipoResiduo.Vidrio:   return new Color(0.56f, 0.58f, 0.62f);   // plomo
             case TipoResiduo.Papel:    return new Color(0.18f, 0.48f, 0.85f);
             case TipoResiduo.Metal:    return new Color(0.96f, 0.78f, 0.13f);
             default:                   return new Color(0.55f, 0.36f, 0.20f);

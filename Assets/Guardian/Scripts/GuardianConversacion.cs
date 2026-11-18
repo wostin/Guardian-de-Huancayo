@@ -68,8 +68,8 @@ public class GuardianConversacion : MonoBehaviour
 
     private static readonly Linea[][] CHARLA_PEATON =
     {
-        new[] { new Linea(0, "¿La botella de vidrio va al verde?"),
-                new Linea(1, "¡Sí! Verde = vidrio.") },
+        new[] { new Linea(0, "¿La botella de vidrio va al plomo?"),
+                new Linea(1, "¡Sí! Plomo = vidrio.") },
         new[] { new Linea(0, "Antes el Shullcas bajaba cristalino..."),
                 new Linea(1, "Y volverá a bajar así.") },
         new[] { new Linea(0, "Gracias por limpiar mi cuadra."),
@@ -102,7 +102,7 @@ public class GuardianConversacion : MonoBehaviour
         new[] { new Linea(0, "¡Guardián! La plaza amaneció llena de basura."),
                 new Linea(1, "Tranquila, yo la recojo."),
                 new Linea(0, "Pero sepárala: cada residuo a su color."),
-                new Linea(1, "¡Blanco, verde, azul, amarillo y marrón!") },
+                new Linea(1, "¡Blanco, plomo, azul, amarillo y marrón!") },
         new[] { new Linea(0, "¡Joven! El Mayorista está hecho un basural."),
                 new Linea(1, "Para eso vine, casera."),
                 new Linea(0, "Apúrate, aquí se ensucia rapidito."),

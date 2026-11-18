@@ -7,20 +7,25 @@ Alineado al **ODS 11 · Ciudades y Comunidades Sostenibles**.
 > Desarrollado por: **Jhovani Jumpa Fierro**, estudiante de la Universidad Continental
 
 ## De qué trata
-La ciudad se llena de basura y el río Shullcas se contamina. El **Guardián** recoge los residuos y los lleva al contenedor de su color, según la **NTP 900.058-2019**, antes de que la contaminación llegue al 100 %.
+La ciudad se llena de basura y el río Shullcas se contamina. El **Guardián** recoge los residuos y los lleva al contenedor de su color, según la **NTP 900.058:2019**, antes de que la contaminación llegue al 100 %. Lo que no recoges en la Plaza y el Mercado baja por el río y te espera en la Ribera.
+
+El juego usa el código de colores de la norma para el **ámbito no municipal** (puntos de acopio por material). En el ámbito municipal la norma usa 4 colores: verde para aprovechables, marrón para orgánicos, negro para no aprovechables y rojo para peligrosos.
 
 | Color | Residuo |
 |---|---|
 | Blanco | Plástico |
-| Verde | Vidrio |
+| Plomo | Vidrio |
 | Azul | Papel y cartón |
 | Amarillo | Metales |
 | Marrón | Orgánicos |
 
 ## Zonas
-1. **Plaza Constitución**: zona peatonal donde se aprende a segregar.
-2. **Mercado Mayorista El Tambo**: menos tiempo, más basura y tráfico.
-3. **Ribera del Shullcas**: basura en el río, humo tóxico y el jefe.
+Cada zona tiene una regla propia:
+1. **Plaza Constitución**: hay vecinos que botan basura. Si los alcanzas a tiempo, los convences y dejan de ensuciar.
+2. **Mercado Mayorista El Tambo**: los orgánicos se pudren en 25 s, atraen moscas y ensucian el doble.
+3. **Ribera del Shullcas**: lo que no sacas del agua se va al Mantaro. Además aparece lo que dejaste en las zonas anteriores.
+
+Solo se pierde si la contaminación llega al 100 %. Si se acaba el tiempo, termina la jornada y pasas si reciclaste al menos la mitad.
 
 ## Enemigos
 | Enemigo | Mecánica | Cómo se vence |
@@ -28,7 +33,7 @@ La ciudad se llena de basura y el río Shullcas se contamina. El **Guardián** r
 | Rata Basurera | Te persigue y te roba un residuo de la mochila | Saltar cerca (+10) o correr |
 | Humo Tóxico | Te frena y sube la contaminación | Segregar bien cerca (+15) |
 | Rey Basurón (jefe) | Lanza bolsas (sombra roja de aviso) y da pisotones | Cada residuo bien segregado le quita vida (+150) |
-| Carros y mototaxis | Golpe = −1 vida | Cruzar por el crucero |
+| Carros y mototaxis | Si te golpean se te cae un residuo | Cruzar por el crucero |
 
 ## Controles
 | PC | Celular | Acción |
@@ -42,6 +47,8 @@ La ciudad se llena de basura y el río Shullcas se contamina. El **Guardián** r
 | TAB | MAPA | Mapa grande |
 | F8 | — | Flujo de señal de audio |
 | ESC / P | II | Pausa y mezclador |
+| F4 | — | Noche forzada (para mostrar las farolas) |
+| F10 (en el menú) | — | Reiniciar la prueba inicial y final |
 
 ## Sistemas técnicos
 - Cámaras en 1ª persona, aérea y 3ª persona, con sacudida y FOV dinámico.
@@ -52,6 +59,9 @@ La ciudad se llena de basura y el río Shullcas se contamina. El **Guardián** r
 - Flujo de señal de audio por buses (Música, Ambiente, Efectos 3D, Interfaz) → Master, con *ducking* y pasa-bajos en pausa.
 - Controles táctiles para celular (versión Web).
 - Eventos de gameplay con patrón Observer (`GuardianEventos`).
+- Farolas con Spot Light y foco emisivo; 8 luces reales se reparten entre las farolas cercanas. Cada jornada termina en atardecer.
+- Limpio y seco: algunos plásticos, vidrios y metales llegan sucios y hay que enjuagarlos antes de recogerlos.
+- Cadena de depósitos con bonus, pregunta rápida adaptativa, prueba inicial y final, reputación por zona, misiones diarias y medallas.
 
 ## Qué hay en este repositorio
 Solo lo que el juego necesita para abrir y jugar:
@@ -67,6 +77,20 @@ Solo lo que el juego necesita para abrir y jugar:
 Para jugarlo sin instalar nada, usar el enlace de Unity Play.
 
 ## Enlaces
-- Juego en Unity Play: *(pegar enlace)*
+- Juego en Unity Play: https://play.unity.com/en/games/0a84f7ae-0dba-473a-88d5-fbc3a3407ad4/builds
 - GDD: *(pegar enlace)*
 - Trello: *(pegar enlace)*
+
+## Pendiente
+- Arquitectura de Huancayo: casas de ladrillo, toldos, cables y el Huaytapallana en el horizonte.
+- Audio grabado en la ciudad (mercado, combis, río).
+- Pasar el HUD de OnGUI a uGUI.
+- Contenedores rojo (peligrosos) y negro (no aprovechables).
+- Ordenanzas al inicio del día y mejoras permanentes del Guardián.
+
+## Créditos de assets
+El código de `Assets/Guardian/` es propio. Los demás assets son de terceros, en su mayoría packs gratuitos de la Unity Asset Store, y siguen la licencia de su autor:
+SimplePoly City, DenysAlmaral, Church 3D, FREE Food Pack, Lowpoly Forest Pack, Hill Rock Mountain Terrain, FreeMountain, Modular Fence Kit, AQUAS-Lite, Game Buffs, Hash Game Studios, RayznGames, YelScryptFireStudio, AkdumanDev, Free Ambient Instrumental Music, Car Engine Sound - i6 German Free, The Sound Guild Footsteps Vol. 02.
+
+## Licencia
+El código propio (`Assets/Guardian/`) se publica con licencia MIT (ver `LICENSE`). Los assets de terceros no están cubiertos por esa licencia.
