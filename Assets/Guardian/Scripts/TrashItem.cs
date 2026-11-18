@@ -32,7 +32,13 @@ public class TrashItem : MonoBehaviour
     void OnTriggerEnter(Collider other)
     {
         if (!other.CompareTag("Player")) return;
-        if (GameManager.Instance == null) return;
+        Recoger(other.transform.position);
+    }
+
+    /// <summary>Lo recoge el Guardián (también se llama al terminar de enjuagarlo a su lado).</summary>
+    public bool Recoger(Vector3 posJugador)
+    {
+        if (GameManager.Instance == null) return false;
 
         if (GameManager.Instance.RecogerBasura(tipo))
         {
@@ -41,11 +47,13 @@ public class TrashItem : MonoBehaviour
             // Vuela en arco a la mochila y DESPUÉS se desactiva (no se destruye:
             // así el nivel se puede reiniciar).
             GuardianAnimaciones.RecogerResiduo(gameObject);
+            return true;
         }
-        else if (GameManager.Instance.estado == GameManager.Estado.Jugando && Time.time > avisoLlena)
+        if (GameManager.Instance.estado == GameManager.Estado.Jugando && Time.time > avisoLlena)
         {
             avisoLlena = Time.time + 2.5f;
-            GuardianEventos.AvisarMochilaLlena(other.transform.position);
+            GuardianEventos.AvisarMochilaLlena(posJugador);
         }
+        return false;
     }
 }

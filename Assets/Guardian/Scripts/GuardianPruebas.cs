@@ -115,11 +115,16 @@ public class GuardianPruebas : MonoBehaviour
             yield return Esperar(1.6f);
             okLavar = bloqueado && sigueBloqueado && col.enabled;
 
-            // Pasar por encima para recogerlo.
-            if (cc != null) cc.enabled = false;
-            pj.transform.position = sucio.transform.position + Vector3.up * 0.1f;
-            if (cc != null) cc.enabled = true;
-            yield return Esperar(1f);
+            // Caminar hasta el residuo, como lo haría el jugador.
+            for (int paso = 0; paso < 40 && sucio.gameObject.activeInHierarchy; paso++)
+            {
+                Vector3 d = sucio.transform.position - pj.transform.position; d.y = 0f;
+                if (cc != null && cc.enabled) cc.Move(d.normalized * Mathf.Min(0.12f, d.magnitude) + Vector3.down * 0.05f);
+                else pj.transform.position += d.normalized * Mathf.Min(0.12f, d.magnitude);
+                yield return new WaitForFixedUpdate();
+            }
+            yield return Esperar(0.5f);
+            r.AppendLine("  (al recoger: estado " + gm.estado + ", sucio activo " + sucio.gameObject.activeInHierarchy + ", collider " + col.enabled + ")");
             okRecoger = gm.cargaActual > antes || !sucio.gameObject.activeInHierarchy;
 
             r.AppendLine("  " + sucio.name + " (" + Residuo.Nombre(sucio.tipo) + "): bloqueado al inicio " + bloqueado +
@@ -139,6 +144,7 @@ public class GuardianPruebas : MonoBehaviour
         {
             GameObject pj2 = GameObject.FindGameObjectWithTag("Player");
             int antesBolsa = m.CuantosDelJefe;
+            r.AppendLine("  (antes de la bolsa: estado " + gm.estado + ", contaminación " + gm.contaminacion.ToString("0") + ", mochila " + gm.cargaActual + ")");
             ProyectilBasura.Lanzar(jefe.transform.position + Vector3.up * 4f, pj2.transform.position + pj2.transform.forward * 6f);
             float tb = 0f;
             while (m.CuantosDelJefe <= antesBolsa && tb < 6f) { yield return Esperar(0.25f); tb += 0.25f; }

@@ -261,7 +261,7 @@ public class GuardianMejoras : MonoBehaviour
             Ensuciador.Convencidos = 0;
             foreach (Ensuciador e in FindObjectsByType<Ensuciador>()) e.convencido = false;
             cartelHasta = Time.unscaledTime + 6f;
-            PrepararNivel();
+            try { PrepararNivel(); } catch (System.Exception e) { Registro("ERROR PrepararNivel: " + e); }
             if (!gm.modoRecorrido && PlayerPrefs.GetInt("guardian_pretest", -1) < 0) EmpezarTest(Test.Pre);
         }
         estadoAnterior = gm.estado;
@@ -325,23 +325,75 @@ public class GuardianMejoras : MonoBehaviour
     // ---- JEFE: sus bolsas revientan en residuos mezclados que hay que segregar ----
     private void AlCaerBolsa(Vector3 b)
     {
+#if UNITY_EDITOR
+        try { System.IO.File.AppendAllText("Logs/jefe.txt", "evento bolsa, gm " + (gm != null) + " estado " + (gm != null ? gm.estado.ToString() : "-") + "\n"); } catch { }
+#endif
         if (gm == null || gm.estado != GameManager.Estado.Jugando) return;
+        int antes = delJefe.Count;
+#if UNITY_EDITOR
+        try { System.IO.File.AppendAllText("Logs/jefe.txt", System.DateTime.Now.ToString("HH:mm:ss") + " bolsa en " + b + " estado " + gm.estado + "\n"); } catch { }
+#endif
+        try { SoltarResiduosJefe(b, 2); } catch (System.Exception e) { Registro("ERROR bolsa: " + e); }
+        StartCoroutine(RespaldoBolsa(b, antes));
+    }
+
+    // Red de seguridad: si a los 0,5 s la bolsa no dejó sus 2 residuos, se crean igual.
+    private System.Collections.IEnumerator RespaldoBolsa(Vector3 b, int antes)
+    {
+        yield return new WaitForSecondsRealtime(0.5f);
+        int faltan = 2 - (delJefe.Count - antes);
+        if (faltan > 0 && gm.estado == GameManager.Estado.Jugando) SoltarResiduosJefe(b, faltan, true);
+    }
+
+    // Respaldo continuo: si el jefe está vivo y no hay nada suyo que recoger por 6 s, sacude 2 residuos.
+    private float jefeSinBasura;
+    private void RespaldoJefe(JefeBasuron j)
+    {
+        if (j == null || !j.Emergio || j.Muerto) { jefeSinBasura = 0f; return; }
+        if (CuantosDelJefe > 0) { jefeSinBasura = 0f; return; }
+        jefeSinBasura += Time.deltaTime;
+        if (jefeSinBasura < 6f) return;
+        jefeSinBasura = 0f;
+        Vector3 p = j.transform.position;
+        if (jugador != null) p = Vector3.Lerp(j.transform.position, jugador.position, 0.6f);
+        SoltarResiduosJefe(p, 2, true);
+        gm.AvisoPublico("¡El Rey Basurón sacude su basura! Sepárala.", new Color(1f, 0.6f, 0.35f), 2.5f);
+    }
+
+    private Transform contenedorResiduos;
+    private Transform Contenedor()
+    {
+        if (contenedorResiduos == null) contenedorResiduos = new GameObject("Residuos_RioYJefe").transform;
+        return contenedorResiduos;
+    }
+
+    private static void Registro(string linea)
+    {
+#if UNITY_EDITOR
+        try { System.IO.File.AppendAllText("Logs/jefe.txt", System.DateTime.Now.ToString("HH:mm:ss") + " " + linea + "\n"); } catch { }
+#endif
+    }
+
+    private void SoltarResiduosJefe(Vector3 b, int cuantos, bool forzar = false)
+    {
         int activos = 0;
         foreach (TrashItem t in delJefe) if (t != null && t.gameObject.activeInHierarchy) activos++;
-        if (activos >= 8) return;
+        if (activos >= 8 && !forzar) return;
 
         TrashItem molde = null;
         foreach (TrashItem t in FindObjectsByType<TrashItem>(FindObjectsInactive.Include))
-            if (t.zona == gm.zonaActual) { molde = t; break; }
+            if (t != null && t.zona == gm.zonaActual && !t.deReserva) { molde = t; break; }
+        if (molde == null)
+            foreach (TrashItem t in FindObjectsByType<TrashItem>(FindObjectsInactive.Include)) if (t != null) { molde = t; break; }
         if (molde == null) return;
 
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; i < cuantos; i++)
         {
             Vector2 d = Random.insideUnitCircle.normalized * Random.Range(1.2f, 2.4f);
             Vector3 p = b + new Vector3(d.x, 3f, d.y);
             if (Physics.Raycast(p, Vector3.down, out RaycastHit h, 8f, ~0, QueryTriggerInteraction.Ignore)) p = h.point + Vector3.up * 0.15f;
             else p.y = b.y + 0.15f;
-            TrashItem c = Instantiate(molde, p, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), molde.transform.parent);
+            TrashItem c = Instantiate(molde, p, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), Contenedor());
             c.zona = gm.zonaActual;
             c.deReserva = false;
             c.tipo = (TipoResiduo)Random.Range(0, TIPOS);
@@ -352,6 +404,7 @@ public class GuardianMejoras : MonoBehaviour
             delJefe.Add(c);
             Celebrar(p + Vector3.up * 0.4f, Residuo.Tinte(c.tipo), 8);
         }
+        Registro("jefe soltó " + cuantos + (forzar ? " (respaldo)" : "") + ", activos " + CuantosDelJefe);
     }
 
     // ---- JEFE: al caer, pantalla de victoria ----
@@ -361,6 +414,7 @@ public class GuardianMejoras : MonoBehaviour
         if (jugador == null) { GameObject pj = GameObject.FindGameObjectWithTag("Player"); if (pj != null) jugador = pj.transform; }
         if (enemigos == null || victoriaPedida || gm.estado != GameManager.Estado.Jugando) return;
         JefeBasuron j = enemigos.Jefe;
+        RespaldoJefe(j);
         if (j == null || !j.Muerto || Time.unscaledTime - j.MuertoDesde < 3f) return;
         victoriaPedida = true;
         gm.GanarPorJefe();
@@ -406,7 +460,7 @@ public class GuardianMejoras : MonoBehaviour
                 Vector3 p = baseT.transform.position + new Vector3(d.x, 3f, d.y);
                 if (Physics.Raycast(p, Vector3.down, out RaycastHit h, 10f, ~0, QueryTriggerInteraction.Ignore)) p = h.point + Vector3.up * 0.15f;
                 else p.y = baseT.transform.position.y;
-                TrashItem c = Instantiate(baseT, p, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), baseT.transform.parent);
+                TrashItem c = Instantiate(baseT, p, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), Contenedor());
                 c.zona = 2;
                 c.tipo = (TipoResiduo)Random.Range(0, TIPOS);
                 c.gameObject.SetActive(true);
@@ -418,12 +472,16 @@ public class GuardianMejoras : MonoBehaviour
             gm.AvisoPublico("El río trajo " + deudaRio + " residuos que quedaron en la Plaza y el Mercado.", new Color(0.55f, 0.8f, 1f), 6f);
         }
 
-        // 3) Limpio y seco: un tercio de los plásticos, vidrios y metales viene sucio.
+        // 3) Limpio y seco: un tercio de los plásticos, vidrios y metales viene sucio
+        //    (al menos 2, para que en cada zona se vea la mecánica).
+        List<TrashItem> candidatos = new List<TrashItem>();
         foreach (TrashItem t in zona)
-        {
-            if (t.tipo == TipoResiduo.Organico || t.tipo == TipoResiduo.Papel) continue;
+            if (t.tipo != TipoResiduo.Organico && t.tipo != TipoResiduo.Papel && !t.deReserva) candidatos.Add(t);
+        foreach (TrashItem t in candidatos)
             if (Random.value < 0.33f) { Ensuciar(t, true); sucios.Add(t); lavado[t] = 0f; }
-        }
+        for (int i = 0; i < candidatos.Count && sucios.Count < 2; i++)
+            if (!sucios.Contains(candidatos[i])) { Ensuciar(candidatos[i], true); sucios.Add(candidatos[i]); lavado[candidatos[i]] = 0f; }
+        Registro("nivel " + gm.nivel + " zona " + gm.zonaActual + ": " + zona.Count + " residuos, " + candidatos.Count + " candidatos, " + sucios.Count + " sucios, del río " + delRio.Count);
     }
 
     private void Ensuciar(TrashItem t, bool sucio)
@@ -467,6 +525,8 @@ public class GuardianMejoras : MonoBehaviour
                 GuardianAudio.EnPunto(clipEnjuague, t.transform.position, 0.15f, 1.25f, 1.35f);
                 GuardianAudio.EnPunto(GuardianAudio.Pitido(1400f), t.transform.position, 0.25f);
                 gm.AvisoPublico("Enjuagado. Limpio y seco sí se recicla.", new Color(0.55f, 0.85f, 1f), 2f);
+                // Ya estaba a su lado: lo recoge al toque (si no, habría que salir y volver a entrar).
+                if (d < 2f) t.Recoger(jugador.position);
             }
         }
     }
