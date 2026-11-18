@@ -134,7 +134,7 @@ public class GuardianVFX : MonoBehaviour
             GuardianParticulas.Tex.Suave, false, ParticleSystemShapeType.Circle, 0.5f, false, -0.5f);
         GuardianParticulas.Rafaga(pj + Vector3.up * 2.1f, new Color(1f, 0.9f, 0.3f), Color.white, 12, 2.5f, 0.9f, 0.45f, 0f,
             GuardianParticulas.Tex.Estrella, true, ParticleSystemShapeType.Circle, 0.6f);
-        GuardianTextos.Mostrar(pj + Vector3.up * 2.6f, "−1 ♥", new Color(1f, 0.35f, 0.35f), 32);
+        GuardianTextos.Mostrar(pj + Vector3.up * 2.6f, "¡Se te cayó un residuo!", new Color(1f, 0.35f, 0.35f), 26);
         GuardianCameraHUD.Sacudir(0.85f);
         GuardianIluminacion.Destello(new Color(1f, 0f, 0f), 0.65f);
         if (jugador != null)

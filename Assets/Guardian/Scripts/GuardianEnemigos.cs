@@ -1650,6 +1650,7 @@ public class ProyectilBasura : MonoBehaviour
     private bool toxico;
     private Transform marca, relleno;
 
+    public static event System.Action<Vector3> AlCaerBolsa;
     public static void Lanzar(Vector3 desde, Vector3 hasta) { Lanzar(desde, hasta, false); }
 
     public static void Lanzar(Vector3 desde, Vector3 hasta, bool esToxico)
@@ -1750,6 +1751,7 @@ public class ProyectilBasura : MonoBehaviour
             }
         }
         if (gm != null && !toxico) gm.SumarContaminacion(1f);
+        if (!toxico) AlCaerBolsa?.Invoke(b);     // la bolsa revienta y deja residuos que se pueden recoger
         Limpiar();
     }
 

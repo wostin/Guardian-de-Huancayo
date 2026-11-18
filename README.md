@@ -84,11 +84,14 @@ Para jugarlo sin instalar nada, usar el enlace de Unity Play.
 ## Prueba automática
 Con el juego en Play, pulsar **F1 en el menú** (solo en el editor o en builds de desarrollo). La prueba juega la Plaza y el Mercado dejando basura sin recoger, entra a la Ribera y prueba enjuagar y recoger un residuo sucio. El resultado sale en pantalla y en `Logs/pruebas.txt`.
 
-Resultado del 18/11/2026:
+Resultado del 18/11/2026 (también prueba al Rey Basurón):
 ```
 Ribera: deuda 8, aparecieron 8 residuos del río -> OK
 Basura_z2_26 (VIDRIO): bloqueado al inicio, enjuagado a los 2,1 s -> OK
 Recogido después de enjuagar: mochila 0 -> 1 -> OK
+Bolsa del jefe: residuos para recoger 0 -> 2 -> OK
+Jefe derrotado: True
+Pantalla de victoria: estado Ganado -> OK
 ```
 Si se agrega una mecánica nueva, conviene sumarla a esta prueba. Las pruebas deben cerrar los diálogos antes de mover al jugador, porque un diálogo pausa el juego.
 

@@ -761,27 +761,26 @@ public class GuardianCameraHUD : MonoBehaviour
             fx += 46f;
         }
 
-        // Fila 6: corazones  ·  gota del Shullcas (azul → marrón) + barra
-        float tc = gm.maxVidas > 3 ? 26f : 28f, ic = gm.maxVidas > 3 ? 22f : 26f;   // 5 vidas (Fácil) caben igual
-        for (int i = 0; i < gm.maxVidas; i++)
-            Ico(new Rect(22 + i * tc, 184 - (ic - 26f) / 2f, ic, ic), i < gm.vidas ? "corazon" : "corazon_off");
-
+        // Fila 6: CONTAMINACIÓN (la única forma de perder). Reemplaza a los
+        // corazones: un golpe ya no quita vida, solo hace caer un residuo.
         contaminacionMostrada = Mathf.Lerp(contaminacionMostrada,
             Mathf.Clamp01(gm.contaminacion / gm.maxContaminacion), Time.unscaledDeltaTime * 4f);
         float f = contaminacionMostrada;          // la barra se desliza, no salta
         float kg = f > 0.8f ? GuardianIconos.Latido(8f, 0.15f) : 1f;
-        Ico(GuardianIconos.Escalar(new Rect(178, 180, 30, 30), kg), "contaminacion");
-        Rect barra = new Rect(212, 189, 110, 12);
+        Ico(GuardianIconos.Escalar(new Rect(20, 178, 32, 32), kg), "contaminacion");
+        Rect barra = new Rect(58, 187, 200, 14);
         GUI.DrawTexture(barra, texVidaOff);
         Texture2D col = f < 0.5f ? texVerde : (f < 0.8f ? texNaranja : texRojo);
         GUI.DrawTexture(new Rect(barra.x, barra.y, barra.width * f, barra.height), col);
+        GUI.Label(new Rect(barra.xMax + 8, 180, 70, 28), Mathf.RoundToInt(f * 100f) + " %",
+            Txt(17, FontStyle.Bold, f < 0.5f ? new Color(0.6f, 1f, 0.65f) : f < 0.8f ? new Color(1f, 0.75f, 0.35f) : new Color(1f, 0.45f, 0.4f), TextAnchor.MiddleLeft));
 
         TablaColores();
         Minimapa(gm);
         Marcas(gm);
 
         // Barra de controles: teclas dibujadas + icono de lo que hacen.
-        if (!GuardianMovil.Activo && !gm.HayLeccion)
+        if (!GuardianMovil.Activo && !gm.HayLeccion && HudCompleto(gm))
             BarraTeclas(SW - 14f, SH - 38f, ATAJOS_HUD);
 
         // Chip de cámara arriba al centro + aviso grande al cambiar.
@@ -807,7 +806,7 @@ public class GuardianCameraHUD : MonoBehaviour
         }
 
         TarjetaZona(gm);
-        Pista(gm);
+        if (HudCompleto(gm)) Pista(gm);
         if (gm.HayAviso) Aviso(gm);
         if (gm.HayLeccion) Leccion(gm);
     }
@@ -909,6 +908,16 @@ public class GuardianCameraHUD : MonoBehaviour
     /// vias corren en X o en Z del mundo, asi que dibujadas sin rotar son
     /// rectangulos rectos, y la rotacion las orienta con la camara de una sola vez.
     /// </summary>
+    // HUD limpio para el video: minimapa, tutorial y barra de teclas se ven los
+    // primeros 10 s de cada nivel y después se esconden (TAB muestra el plano).
+    private int hudPartida = -1;
+    private float hudHasta;
+    private bool HudCompleto(GameManager gm)
+    {
+        if (gm.partidaId != hudPartida) { hudPartida = gm.partidaId; hudHasta = Time.unscaledTime + 10f; }
+        return Time.unscaledTime < hudHasta;
+    }
+
     private void Minimapa(GameManager gm)
     {
         if (jugador == null) return;
@@ -923,6 +932,8 @@ public class GuardianCameraHUD : MonoBehaviour
             DibujarMapa(gm, new Rect((SW - G) * 0.5f, (SH - G) * 0.5f, G, G), 160f);
             return;
         }
+
+        if (!HudCompleto(gm)) return;      // a los 10 s se esconde: TAB abre el plano grande
 
         // Tamano segun la ventana, y SIEMPRE dentro de la pantalla: antes eran
         // 200 px fijos pegados al borde y en ventanas chicas el mapa se cortaba.

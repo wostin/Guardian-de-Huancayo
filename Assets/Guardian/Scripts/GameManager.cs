@@ -803,6 +803,14 @@ public class GameManager : MonoBehaviour
     }
 
     /// <summary>El Guardián llegó al punto de acopio y cierra la jornada.</summary>
+    /// <summary>El Rey Basurón cayó: la Ribera queda ganada y sale la pantalla de victoria.</summary>
+    public void GanarPorJefe()
+    {
+        if (estado != Estado.Jugando || modoRecorrido) return;
+        esperandoAcopio = false;
+        Terminar(true, false);
+    }
+
     public void CerrarJornada()
     {
         if (!esperandoAcopio || estado != Estado.Jugando) return;
@@ -853,6 +861,8 @@ public class GameManager : MonoBehaviour
                 robado = t;
                 racha = 0;
                 AvisarTira("¡Te robó!", new Color(1f, 0.6f, 0.35f), 3f, "rata", "flecha", "r:" + (int)t);
+                GuardianCameraHUD.Sacudir(0.45f);
+                GuardianIluminacion.Destello(new Color(1f, 0.1f, 0.05f), 0.5f);
                 OnCambio?.Invoke();
                 return true;
             }
@@ -897,7 +907,22 @@ public class GameManager : MonoBehaviour
         // contaminación llegue al 100 %, así el jugador se concentra en limpiar.
         GuardianAudio.EnPantalla(GuardianAudio.Vida, 0.75f, 0.90f, 1.05f);
         escudoHasta = Time.time + 2f;
-        if (carga.Count > 0) carga.RemoveAt(carga.Count - 1);
+        // Lo último que recogiste cae al piso a tu lado: se puede volver a recoger.
+        GameObject pj = GameObject.FindGameObjectWithTag("Player");
+        if (carga.Count > 0)
+        {
+            TipoResiduo t = carga[carga.Count - 1];
+            carga.RemoveAt(carga.Count - 1);
+            for (int i = 0; i < todas.Count && pj != null; i++)
+            {
+                TrashItem ti = todas[i];
+                if (ti == null || ti.gameObject.activeSelf || ti.deReserva || ti.tipo != t) continue;
+                if (!modoRecorrido && ti.zona != zonaActual) continue;
+                ti.transform.position = pj.transform.position - pj.transform.forward * 1.5f + Vector3.up * 0.2f;
+                ti.gameObject.SetActive(true);
+                break;
+            }
+        }
         contaminacion = Mathf.Min(maxContaminacion, contaminacion + 4f);
         AvisarTira("¡Se te cayó un residuo!", new Color(1f, 0.5f, 0.45f), 2f, "carro", "error");
         OnCambio?.Invoke();

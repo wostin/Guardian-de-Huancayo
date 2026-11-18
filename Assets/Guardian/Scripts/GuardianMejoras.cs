@@ -107,8 +107,11 @@ public class GuardianMejoras : MonoBehaviour
     // ---- Acceso para las pruebas automáticas (GuardianPruebas) ----
     public static GuardianMejoras Instancia { get; private set; }
     public static int DeudaRio => deudaRio;
+    public static bool ModoPrueba;       // la prueba automática no debe abrir la prueba final
     public int CuantosSucios => sucios.Count;
     public int CuantosDelRio { get { int n = 0; foreach (TrashItem t in delRio) if (t != null && t.gameObject.activeInHierarchy) n++; return n; } }
+    public int CuantosDelJefe { get { int n = 0; foreach (TrashItem t in delJefe) if (t != null && t.gameObject.activeInHierarchy) n++; return n; } }
+    public bool VictoriaMostrada => victoriaPedida;
     public TrashItem PrimerSucio() { foreach (TrashItem t in sucios) if (t != null && t.gameObject.activeInHierarchy) return t; return null; }
     private float medallaHasta;
 
@@ -118,6 +121,7 @@ public class GuardianMejoras : MonoBehaviour
         GuardianEventos.Error += AlError;
         GuardianEventos.FinNivel += AlTerminar;
         Ensuciador.Convencio += AlConvencer;
+        ProyectilBasura.AlCaerBolsa += AlCaerBolsa;
     }
 
     void OnDisable()
@@ -126,6 +130,7 @@ public class GuardianMejoras : MonoBehaviour
         GuardianEventos.Error -= AlError;
         GuardianEventos.FinNivel -= AlTerminar;
         Ensuciador.Convencio -= AlConvencer;
+        ProyectilBasura.AlCaerBolsa -= AlCaerBolsa;
     }
 
     void Start()
@@ -161,7 +166,8 @@ public class GuardianMejoras : MonoBehaviour
         if (cadena >= 2)
         {
             int bonus = 5 * cadena;
-            gm.SumarPuntos(bonus, "CADENA x" + cadena + "  +" + bonus, new Color(1f, 0.85f, 0.3f));
+            gm.SumarPuntos(bonus, "", Color.white);
+            GuardianTextos.Mostrar(p + Vector3.up * 3.6f, "¡Cadena x" + cadena + "!  +" + bonus, new Color(1f, 0.85f, 0.3f), 30, 0.2f);
         }
 
         // Mochila llena de un solo tipo: +50 %
@@ -223,7 +229,7 @@ public class GuardianMejoras : MonoBehaviour
         medallaHasta = Time.unscaledTime + 6f;
 
         // Post-test al completar la ciudad, si ya hizo el pre-test.
-        if (gm.CompletoLaCiudad && PlayerPrefs.GetInt("guardian_pretest", -1) >= 0 && PlayerPrefs.GetInt("guardian_posttest", -1) < 0)
+        if (!ModoPrueba && gm.CompletoLaCiudad && PlayerPrefs.GetInt("guardian_pretest", -1) >= 0 && PlayerPrefs.GetInt("guardian_posttest", -1) < 0)
             EmpezarTest(Test.Post);
     }
 
@@ -249,6 +255,7 @@ public class GuardianMejoras : MonoBehaviour
         if (gm.estado == GameManager.Estado.Jugando && (estadoAnterior != GameManager.Estado.Jugando || gm.partidaId != ultimaPartida))
         {
             ultimaPartida = gm.partidaId;
+            if (test == Test.Post) { test = Test.Ninguno; actual = null; Time.timeScale = 1f; }   // no tapar la partida nueva
             cadena = 0;
             mostrarMisionesHasta = Time.unscaledTime + 8f;
             Ensuciador.Convencidos = 0;
@@ -274,7 +281,7 @@ public class GuardianMejoras : MonoBehaviour
         if (actual != null && preguntaConTiempo && Time.unscaledTime > preguntaHasta)
             Responder(-1);
 
-        if (jugando) { Pudrir(); Lavar(); }
+        if (jugando) { Pudrir(); Lavar(); RevisarJefe(); }
         Reputacion();
         AudioAmbiente(jugando);
     }
@@ -309,6 +316,61 @@ public class GuardianMejoras : MonoBehaviour
     //  RÍO CON MEMORIA y LIMPIO Y SECO
     // =====================================================================
     private static int deudaRio;
+    private readonly List<TrashItem> delJefe = new List<TrashItem>();
+    private bool victoriaPedida;
+    private float victoriaHasta;
+    private int puntajeFinal;
+    private GuardianEnemigos enemigos;
+
+    // ---- JEFE: sus bolsas revientan en residuos mezclados que hay que segregar ----
+    private void AlCaerBolsa(Vector3 b)
+    {
+        if (gm == null || gm.estado != GameManager.Estado.Jugando) return;
+        int activos = 0;
+        foreach (TrashItem t in delJefe) if (t != null && t.gameObject.activeInHierarchy) activos++;
+        if (activos >= 8) return;
+
+        TrashItem molde = null;
+        foreach (TrashItem t in FindObjectsByType<TrashItem>(FindObjectsInactive.Include))
+            if (t.zona == gm.zonaActual) { molde = t; break; }
+        if (molde == null) return;
+
+        for (int i = 0; i < 2; i++)
+        {
+            Vector2 d = Random.insideUnitCircle.normalized * Random.Range(1.2f, 2.4f);
+            Vector3 p = b + new Vector3(d.x, 3f, d.y);
+            if (Physics.Raycast(p, Vector3.down, out RaycastHit h, 8f, ~0, QueryTriggerInteraction.Ignore)) p = h.point + Vector3.up * 0.15f;
+            else p.y = b.y + 0.15f;
+            TrashItem c = Instantiate(molde, p, Quaternion.Euler(0f, Random.Range(0f, 360f), 0f), molde.transform.parent);
+            c.zona = gm.zonaActual;
+            c.deReserva = false;
+            c.tipo = (TipoResiduo)Random.Range(0, TIPOS);
+            Collider col = c.GetComponent<Collider>(); if (col != null) col.enabled = true;
+            c.gameObject.SetActive(true);
+            gm.RegistrarBasura(c);
+            gm.basuraTotal++;
+            delJefe.Add(c);
+            Celebrar(p + Vector3.up * 0.4f, Residuo.Tinte(c.tipo), 8);
+        }
+    }
+
+    // ---- JEFE: al caer, pantalla de victoria ----
+    private void RevisarJefe()
+    {
+        if (enemigos == null) enemigos = FindAnyObjectByType<GuardianEnemigos>();
+        if (jugador == null) { GameObject pj = GameObject.FindGameObjectWithTag("Player"); if (pj != null) jugador = pj.transform; }
+        if (enemigos == null || victoriaPedida || gm.estado != GameManager.Estado.Jugando) return;
+        JefeBasuron j = enemigos.Jefe;
+        if (j == null || !j.Muerto || Time.unscaledTime - j.MuertoDesde < 3f) return;
+        victoriaPedida = true;
+        gm.GanarPorJefe();
+        puntajeFinal = gm.puntaje;
+        victoriaHasta = Time.unscaledTime + 7f;
+        if (jugador != null)
+            for (int i = 0; i < 4; i++)
+                Celebrar(jugador.position + Vector3.up * 2f + Random.insideUnitSphere * 2f, Residuo.Tinte((TipoResiduo)(i % TIPOS)), 60);
+        StartCoroutine(Arpegio());
+    }
     private readonly List<TrashItem> delRio = new List<TrashItem>();
     private readonly List<TrashItem> sucios = new List<TrashItem>();
     private readonly Dictionary<TrashItem, float> lavado = new Dictionary<TrashItem, float>();
@@ -323,6 +385,10 @@ public class GuardianMejoras : MonoBehaviour
         foreach (TrashItem t in delRio)
             if (t != null) { if (t.gameObject.activeSelf) gm.basuraTotal--; Destroy(t.gameObject); }
         delRio.Clear();
+        foreach (TrashItem t in delJefe)
+            if (t != null) { if (t.gameObject.activeSelf) gm.basuraTotal--; Destroy(t.gameObject); }
+        delJefe.Clear();
+        victoriaPedida = false;
         if (gm.nivel <= 1) deudaRio = 0;          // partida nueva
 
         List<TrashItem> zona = new List<TrashItem>();
@@ -392,13 +458,13 @@ public class GuardianMejoras : MonoBehaviour
             k = d < 2f ? k + Time.deltaTime / 1.5f : Mathf.Max(0f, k - Time.deltaTime * 0.5f);
             lavado[t] = k;
             if (k > 0.04f && lavado[t] - Time.deltaTime / 1.5f <= 0.04f)
-                GuardianAudio.EnPunto(clipEnjuague, t.transform.position, 0.55f, 0.9f, 1.05f);
+                GuardianAudio.EnPunto(clipEnjuague, t.transform.position, 0.15f, 0.9f, 1.05f);
             if (k >= 1f)
             {
                 Ensuciar(t, false);
                 sucios.RemoveAt(i);
                 Celebrar(t.transform.position + Vector3.up * 0.5f, new Color(0.45f, 0.75f, 1f), 18);
-                GuardianAudio.EnPunto(clipEnjuague, t.transform.position, 0.45f, 1.25f, 1.35f);
+                GuardianAudio.EnPunto(clipEnjuague, t.transform.position, 0.15f, 1.25f, 1.35f);
                 GuardianAudio.EnPunto(GuardianAudio.Pitido(1400f), t.transform.position, 0.25f);
                 gm.AvisoPublico("Enjuagado. Limpio y seco sí se recicla.", new Color(0.55f, 0.85f, 1f), 2f);
             }
@@ -773,7 +839,7 @@ public class GuardianMejoras : MonoBehaviour
             s.clip = agua; s.loop = true; s.spatialBlend = 1f;
             s.rolloffMode = AudioRolloffMode.Linear; s.minDistance = 6f; s.maxDistance = 45f;
             s.dopplerLevel = 0f;
-            s.volume = 0.5f * GuardianMezcla.Ganancia(GuardianMezcla.Bus.Ambiente);
+            s.volume = 0.15f * GuardianMezcla.Ganancia(GuardianMezcla.Bus.Ambiente);
             s.time = Random.Range(0f, agua.length * 0.9f);
             s.Play();
             if (srcRio == null) srcRio = s;
@@ -929,6 +995,21 @@ public class GuardianMejoras : MonoBehaviour
             GUI.Label(new Rect(r.x, r.y, r.width, r.height - 6 * s), "CADENA x" + cadena, E(Mathf.RoundToInt(16 * s), new Color(1f, 0.9f, 0.5f), TextAnchor.MiddleCenter));
         }
 
+        // ---- ¡VICTORIA! (después de vencer al Rey Basurón) ----
+        if (Time.unscaledTime < victoriaHasta)
+        {
+            float a = Mathf.Clamp01((victoriaHasta - Time.unscaledTime) / 0.8f);
+            float pulso = 1f + 0.05f * Mathf.Sin(Time.unscaledTime * 6f);
+            Rect r = new Rect(W * 0.5f - 320 * s, H * 0.12f, 640 * s, 150 * s);
+            Caja(r, 0.75f * a);
+            GUI.Label(new Rect(r.x, r.y + 8 * s, r.width, 80 * s), "¡VICTORIA!",
+                E(Mathf.RoundToInt(64 * s * pulso), new Color(1f, 0.85f, 0.3f, a), TextAnchor.MiddleCenter));
+            GUI.Label(new Rect(r.x, r.y + 88 * s, r.width, 30 * s), "El Rey Basurón cayó y el Shullcas vuelve a correr limpio",
+                E(Mathf.RoundToInt(17 * s), new Color(1f, 1f, 1f, a), TextAnchor.MiddleCenter, false));
+            GUI.Label(new Rect(r.x, r.y + 116 * s, r.width, 28 * s), "Puntaje final: " + puntajeFinal,
+                E(Mathf.RoundToInt(20 * s), new Color(0.55f, 1f, 0.6f, a), TextAnchor.MiddleCenter));
+        }
+
         // ---- Cartel de la zona: qué la hace distinta ----
         if (jugando && Time.unscaledTime < cartelHasta && actual == null)
         {
@@ -936,7 +1017,7 @@ public class GuardianMejoras : MonoBehaviour
             string[] des = {
                 "Hay vecinos que botan basura. Alcánzalos a tiempo y los convences.",
                 "Los orgánicos se pudren en 25 segundos. Recoge primero lo marrón.",
-                "Lo que no saques del agua se va al Mantaro." };
+                "Vence al Rey Basurón: sus bolsas revientan en residuos, llévalos al tacho correcto." };
             int z = Zona();
             float a = Mathf.Clamp01((cartelHasta - Time.unscaledTime) / 0.6f);
             Rect r = new Rect(W * 0.5f - 300 * s, H * 0.20f, 600 * s, 92 * s);
