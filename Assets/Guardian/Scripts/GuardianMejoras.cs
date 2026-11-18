@@ -1,0 +1,659 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// <summary>
+/// Guardián de Huancayo - MEJORAS DE JUEGO (se agrega solo al iniciar).
+///
+///  GAMEPLAY
+///   · Cadena: depositar bien antes de 20 s del depósito anterior suma una cadena
+///     con bonus creciente. Un error o dejar vaciar la barra la corta.
+///   · Mochila pesada: cada residuo cargado te hace 5 % más lento; entregar la
+///     mochila llena de un solo tipo da +50 % de puntos (riesgo y recompensa).
+///   · Basura que se pudre: un orgánico que pasa 60 s en el suelo atrae moscas y
+///     ensucia más la ciudad.
+///  EDUCACIÓN
+///   · Pregunta rápida cada 5 depósitos (8 s, cámara lenta). Acierto = +10 s.
+///   · Aprendizaje adaptativo: las preguntas salen más del tipo en que fallas.
+///   · Feedback: al tercer error con un mismo tipo te dice a qué tacho va y por qué.
+///   · Pre-test y post-test de 5 preguntas (antes de la primera partida y al
+///     completar la ciudad). Se guardan en resultados.csv para medir el aprendizaje.
+///  PROGRESIÓN Y RETENCIÓN
+///   · Reputación ambiental por zona: sube con aciertos, baja con errores. Con
+///     reputación alta los vecinos ensucian menos.
+///   · 3 misiones diarias (iguales para todos ese día).
+///   · Medallas bronce/plata/oro por zona.
+///  AUDIO
+///   · Pájaros con la ciudad limpia y moscas cuando se ensucia.
+///  MÓVIL
+///   · 30 FPS en celular y menos cuadros en el menú (ahorro de batería).
+/// </summary>
+public class GuardianMejoras : MonoBehaviour
+{
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+    private static void Iniciar()
+    {
+        if (FindAnyObjectByType<GuardianMejoras>() != null) return;
+        GameObject go = new GameObject("GuardianMejoras");
+        DontDestroyOnLoad(go);
+        go.AddComponent<GuardianMejoras>();
+    }
+
+    private const int TIPOS = 5;
+    private GameManager gm;
+    private PlayerController pc;
+
+    // ---------------- Cadena ----------------
+    private const float VENTANA = 20f;
+    private int cadena;
+    private float ultimoDeposito = -100f;
+
+    // ---------------- Aprendizaje ----------------
+    private readonly int[] errores = new int[TIPOS];
+    private readonly int[] erroresSeguidos = new int[TIPOS];
+    private int depositosDesdePregunta;
+
+    // ---------------- Preguntas ----------------
+    private class Pregunta { public string objeto; public TipoResiduo correcta; public TipoResiduo[] opciones; }
+    private Pregunta actual;
+    private float preguntaHasta;
+    private bool preguntaConTiempo;
+    private string respuestaTexto = "";
+    private float respuestaHasta;
+    private Color respuestaColor;
+
+    private enum Test { Ninguno, Pre, Post }
+    private Test test = Test.Ninguno;
+    private int testIndice, testBuenas;
+    private readonly List<Pregunta> testPreguntas = new List<Pregunta>();
+
+    private static readonly string[][] OBJETOS = {
+        new[] { "Botella de gaseosa", "Táper de plástico", "Bolsa de plástico limpia", "Envase de yogur enjuagado" },
+        new[] { "Frasco de mermelada", "Botella de vidrio", "Frasco de café vacío" },
+        new[] { "Caja de cartón", "Periódico", "Cuaderno usado", "Caja de cereal" },
+        new[] { "Lata de atún enjuagada", "Lata de gaseosa", "Chapitas de botella" },
+        new[] { "Cáscara de plátano", "Restos de papa y verduras", "Cáscara de huevo", "Hojas secas" },
+    };
+
+    // ---------------- Reputación ----------------
+    private readonly Dictionary<Ensuciador, Vector2> baseEnsuciador = new Dictionary<Ensuciador, Vector2>();
+    private float relojEnsuciadores;
+
+    // ---------------- Misiones diarias ----------------
+    private struct Mision { public string texto; public int meta; public int clase; public TipoResiduo tipo; }
+    private Mision[] misiones;
+    private int[] progreso;
+    private string hoy;
+    private float mostrarMisionesHasta;
+
+    // ---------------- Basura que se pudre ----------------
+    private readonly Dictionary<TrashItem, float> edad = new Dictionary<TrashItem, float>();
+    private readonly Dictionary<TrashItem, ParticleSystem> moscas = new Dictionary<TrashItem, ParticleSystem>();
+    private TrashItem[] residuos = new TrashItem[0];
+    private float relojBusqueda;
+    private Material matParticula;
+
+    // ---------------- Audio ----------------
+    private AudioSource srcPajaros, srcMoscas;
+
+    // ---------------- Estado ----------------
+    private GameManager.Estado estadoAnterior = GameManager.Estado.Menu;
+    private string medallaTexto = "";
+    private float medallaHasta;
+
+    void OnEnable()
+    {
+        GuardianEventos.Deposito += AlDepositar;
+        GuardianEventos.Error += AlError;
+        GuardianEventos.FinNivel += AlTerminar;
+    }
+
+    void OnDisable()
+    {
+        GuardianEventos.Deposito -= AlDepositar;
+        GuardianEventos.Error -= AlError;
+        GuardianEventos.FinNivel -= AlTerminar;
+    }
+
+    void Start()
+    {
+        if (Application.isMobilePlatform) Application.targetFrameRate = 30;
+        PrepararMisiones();
+
+        srcPajaros = Fuente(Pajaros());
+        srcMoscas = Fuente(Moscas());
+    }
+
+    private AudioSource Fuente(AudioClip c)
+    {
+        AudioSource a = gameObject.AddComponent<AudioSource>();
+        a.clip = c; a.loop = true; a.spatialBlend = 0f; a.volume = 0f; a.playOnAwake = false;
+        a.Play();
+        return a;
+    }
+
+    // =====================================================================
+    //  EVENTOS DE JUEGO
+    // =====================================================================
+    private void AlDepositar(Vector3 p, TipoResiduo t, int n, int pts)
+    {
+        if (gm == null || gm.modoRecorrido) return;
+
+        // Cadena con ventana de tiempo
+        cadena = (Time.time - ultimoDeposito <= VENTANA) ? cadena + 1 : 1;
+        ultimoDeposito = Time.time;
+        if (cadena >= 2)
+        {
+            int bonus = 5 * cadena;
+            gm.SumarPuntos(bonus, "CADENA x" + cadena + "  +" + bonus, new Color(1f, 0.85f, 0.3f));
+        }
+
+        // Mochila llena de un solo tipo: +50 %
+        if (n >= gm.capacidadCarga)
+            gm.SumarPuntos(Mathf.Max(1, pts / 2), "¡Mochila completa de " + Residuo.Nombre(t) + "! +50 %", Residuo.Tinte(t));
+
+        erroresSeguidos[(int)t] = 0;
+        CambiarReputacion(+2f);
+        AvanzarMision(0, t, n);
+        AvanzarMision(1, t, cadena, true);
+
+        if (++depositosDesdePregunta >= 5 && actual == null && test == Test.Ninguno)
+        {
+            depositosDesdePregunta = 0;
+            AbrirPregunta(NuevaPregunta(), true);
+        }
+    }
+
+    private void AlError(Vector3 p, TipoResiduo contenedor)
+    {
+        if (gm == null || gm.modoRecorrido) return;
+        cadena = 0;
+        CambiarReputacion(-3f);
+
+        // Lo que llevaba no iba a ese tacho: se anota como error de cada tipo cargado.
+        HashSet<TipoResiduo> vistos = new HashSet<TipoResiduo>();
+        foreach (TipoResiduo t in gm.Carga)
+        {
+            if (!vistos.Add(t) || t == contenedor) continue;
+            errores[(int)t]++;
+            if (++erroresSeguidos[(int)t] >= 3)
+            {
+                erroresSeguidos[(int)t] = 0;
+                gm.AvisoPublico(Residuo.Nombre(t) + " va al tacho " + Residuo.ColorNTP(t) + ". " + Residuo.PorQue(t),
+                                Residuo.Tinte(t), 7f);
+            }
+        }
+    }
+
+    private void AlTerminar(bool gano)
+    {
+        if (gm == null || gm.modoRecorrido) return;
+        cadena = 0;
+        if (!gano) return;
+
+        int zona = Zona();
+        int tasa = gm.TasaSegregacion;
+        int med = (tasa >= 95 && gm.vidas >= gm.maxVidas) ? 3 : tasa >= 80 ? 2 : tasa >= 60 ? 1 : 0;
+        string clave = "guardian_medalla_z" + zona;
+        if (med > PlayerPrefs.GetInt(clave, 0)) PlayerPrefs.SetInt(clave, med);
+        string[] nombres = { "Sin medalla (sube tu tasa a 60 %)", "Medalla de BRONCE", "Medalla de PLATA", "Medalla de ORO" };
+        medallaTexto = nombres[med] + "  ·  " + tasa + " % bien segregado";
+        medallaHasta = Time.unscaledTime + 6f;
+
+        // Post-test al completar la ciudad, si ya hizo el pre-test.
+        if (gm.CompletoLaCiudad && PlayerPrefs.GetInt("guardian_pretest", -1) >= 0 && PlayerPrefs.GetInt("guardian_posttest", -1) < 0)
+            EmpezarTest(Test.Post);
+    }
+
+    // =====================================================================
+    //  BUCLE
+    // =====================================================================
+    void Update()
+    {
+        if (gm == null) gm = GameManager.Instance;
+        if (gm == null) return;
+        // F10 en el menú: borra las pruebas inicial y final (para volver a medir con otro alumno).
+        if (gm.estado == GameManager.Estado.Menu && TeclaF10())
+        {
+            PlayerPrefs.DeleteKey("guardian_pretest"); PlayerPrefs.DeleteKey("guardian_posttest");
+            respuestaTexto = "Pruebas reiniciadas: la próxima partida empieza con la prueba inicial.";
+            respuestaColor = new Color(0.6f, 0.85f, 1f); respuestaHasta = Time.unscaledTime + 4f;
+        }
+        if (pc == null) { GameObject pj = GameObject.FindGameObjectWithTag("Player"); if (pj != null) pc = pj.GetComponent<PlayerController>(); }
+
+        bool jugando = gm.estado == GameManager.Estado.Jugando && !gm.pausado;
+
+        // Al empezar la primera partida de su vida: pre-test.
+        if (gm.estado == GameManager.Estado.Jugando && estadoAnterior != GameManager.Estado.Jugando)
+        {
+            cadena = 0;
+            mostrarMisionesHasta = Time.unscaledTime + 8f;
+            if (!gm.modoRecorrido && PlayerPrefs.GetInt("guardian_pretest", -1) < 0) EmpezarTest(Test.Pre);
+        }
+        estadoAnterior = gm.estado;
+
+        // Ahorro de batería en el menú (celular)
+        if (Application.isMobilePlatform)
+            OnDemandRendering.renderFrameInterval = gm.estado == GameManager.Estado.Menu ? 2 : 1;
+
+        // Cadena que se vacía
+        if (cadena > 0 && Time.time - ultimoDeposito > VENTANA) cadena = 0;
+
+        // Mochila pesada (no pisa a las zapatillas ni al humo)
+        if (jugando && pc != null && pc.multVelocidad <= 1.01f && pc.multVelocidad > 0.7f)
+            pc.multVelocidad = Mathf.Min(pc.multVelocidad, 1f - 0.05f * gm.cargaActual);
+
+        // Pregunta con tiempo
+        if (actual != null && preguntaConTiempo && Time.unscaledTime > preguntaHasta)
+            Responder(-1);
+
+        if (jugando) Pudrir();
+        Reputacion();
+        AudioAmbiente(jugando);
+    }
+
+    private static bool TeclaF10()
+    {
+#if ENABLE_INPUT_SYSTEM
+        return UnityEngine.InputSystem.Keyboard.current != null && UnityEngine.InputSystem.Keyboard.current.f10Key.wasPressedThisFrame;
+#else
+        return Input.GetKeyDown(KeyCode.F10);
+#endif
+    }
+
+    // =====================================================================
+    //  PREGUNTAS (rápidas, pre-test y post-test)
+    // =====================================================================
+    private Pregunta NuevaPregunta()
+    {
+        // Adaptativo: el tipo con más errores tiene más chance de salir.
+        float total = 0f;
+        float[] peso = new float[TIPOS];
+        for (int i = 0; i < TIPOS; i++) { peso[i] = 1f + 2f * errores[i]; total += peso[i]; }
+        float r = Random.value * total;
+        int tipo = 0;
+        for (int i = 0; i < TIPOS; i++) { r -= peso[i]; if (r <= 0f) { tipo = i; break; } }
+        return PreguntaDe((TipoResiduo)tipo);
+    }
+
+    private Pregunta PreguntaDe(TipoResiduo t)
+    {
+        string[] lista = OBJETOS[(int)t];
+        List<TipoResiduo> ops = new List<TipoResiduo> { t };
+        while (ops.Count < 3)
+        {
+            TipoResiduo o = (TipoResiduo)Random.Range(0, TIPOS);
+            if (!ops.Contains(o)) ops.Add(o);
+        }
+        for (int i = 0; i < ops.Count; i++) { int j = Random.Range(i, ops.Count); (ops[i], ops[j]) = (ops[j], ops[i]); }
+        return new Pregunta { objeto = lista[Random.Range(0, lista.Length)], correcta = t, opciones = ops.ToArray() };
+    }
+
+    private void AbrirPregunta(Pregunta p, bool conTiempo)
+    {
+        actual = p;
+        preguntaConTiempo = conTiempo;
+        preguntaHasta = Time.unscaledTime + 8f;
+        if (conTiempo && !gm.pausado) Time.timeScale = 0.3f;
+    }
+
+    private void Responder(int opcion)
+    {
+        if (actual == null) return;
+        bool bien = opcion >= 0 && actual.opciones[opcion] == actual.correcta;
+        TipoResiduo t = actual.correcta;
+
+        if (test != Test.Ninguno)
+        {
+            if (bien) testBuenas++;
+            testIndice++;
+            if (testIndice < testPreguntas.Count) { actual = testPreguntas[testIndice]; return; }
+            TerminarTest();
+            return;
+        }
+
+        if (bien)
+        {
+            gm.SumarTiempo(10f);
+            gm.SumarPuntos(15, "", Color.white);
+            respuestaTexto = "¡Correcto! +10 s.  " + actual.objeto + " va al tacho " + Residuo.ColorNTP(t) + ".";
+            respuestaColor = new Color(0.45f, 0.95f, 0.5f);
+            AvanzarMision(2, t, 1);
+        }
+        else
+        {
+            errores[(int)t]++;
+            respuestaTexto = (opcion < 0 ? "Se acabó el tiempo. " : "No era ese. ") + actual.objeto + " va al tacho " + Residuo.ColorNTP(t) + ".";
+            respuestaColor = new Color(1f, 0.6f, 0.45f);
+        }
+        respuestaHasta = Time.unscaledTime + 4f;
+        actual = null;
+        if (!gm.pausado) Time.timeScale = 1f;
+    }
+
+    private void EmpezarTest(Test cual)
+    {
+        test = cual;
+        testIndice = 0; testBuenas = 0;
+        testPreguntas.Clear();
+        for (int i = 0; i < TIPOS; i++) testPreguntas.Add(PreguntaDe((TipoResiduo)i));
+        actual = testPreguntas[0];
+        preguntaConTiempo = false;
+        Time.timeScale = 0f;
+    }
+
+    private void TerminarTest()
+    {
+        string clave = test == Test.Pre ? "guardian_pretest" : "guardian_posttest";
+        PlayerPrefs.SetInt(clave, testBuenas);
+        PlayerPrefs.Save();
+        try
+        {
+            string ruta = System.IO.Path.Combine(Application.persistentDataPath, "resultados.csv");
+            if (!System.IO.File.Exists(ruta)) System.IO.File.WriteAllText(ruta, "fecha,prueba,correctas,total\n");
+            System.IO.File.AppendAllText(ruta, System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "," +
+                (test == Test.Pre ? "pre" : "post") + "," + testBuenas + "," + TIPOS + "\n");
+        }
+        catch (System.Exception) { /* en WebGL no hay disco: queda en PlayerPrefs */ }
+
+        if (test == Test.Pre)
+            respuestaTexto = "Prueba inicial: " + testBuenas + " de " + TIPOS + ". Al terminar la ciudad la repetirás para ver cuánto aprendiste.";
+        else
+            respuestaTexto = "Prueba final: " + testBuenas + " de " + TIPOS + " (al inicio tenías " + PlayerPrefs.GetInt("guardian_pretest", 0) + ").";
+        respuestaColor = new Color(0.6f, 0.85f, 1f);
+        respuestaHasta = Time.unscaledTime + 6f;
+        mostrarMisionesHasta = Time.unscaledTime + 10f;
+        test = Test.Ninguno;
+        actual = null;
+        if (!gm.pausado) Time.timeScale = 1f;
+    }
+
+    // =====================================================================
+    //  REPUTACIÓN AMBIENTAL
+    // =====================================================================
+    private int Zona() { return gm == null ? 0 : Mathf.Clamp(gm.nivel - 1, 0, 2); }
+    private float Rep(int z) { return PlayerPrefs.GetFloat("guardian_rep_z" + z, 50f); }
+
+    private void CambiarReputacion(float d)
+    {
+        int z = Zona();
+        float antes = Rep(z), ahora = Mathf.Clamp(antes + d, 0f, 100f);
+        PlayerPrefs.SetFloat("guardian_rep_z" + z, ahora);
+        if (antes < 75f && ahora >= 75f)
+            gm.AvisoPublico("Los vecinos confían en ti: ahora ensucian menos esta zona.", new Color(0.5f, 0.95f, 0.6f), 4f);
+        if (antes >= 30f && ahora < 30f)
+            gm.AvisoPublico("Los vecinos ven errores y se desaniman: ensucian más.", new Color(1f, 0.6f, 0.4f), 4f);
+    }
+
+    private void Reputacion()
+    {
+        if (Time.unscaledTime < relojEnsuciadores) return;
+        relojEnsuciadores = Time.unscaledTime + 2f;
+        float k = Mathf.Lerp(0.7f, 2.2f, Rep(Zona()) / 100f);   // más reputación = tiran basura con menos frecuencia
+        foreach (Ensuciador e in FindObjectsByType<Ensuciador>())
+        {
+            if (!baseEnsuciador.TryGetValue(e, out Vector2 b)) { b = new Vector2(e.cadaMin, e.cadaMax); baseEnsuciador[e] = b; }
+            e.cadaMin = b.x * k;
+            e.cadaMax = b.y * k;
+        }
+    }
+
+    // =====================================================================
+    //  MISIONES DIARIAS
+    // =====================================================================
+    private void PrepararMisiones()
+    {
+        hoy = System.DateTime.Today.ToString("yyyyMMdd");
+        System.Random rnd = new System.Random(int.Parse(hoy));
+        TipoResiduo t = (TipoResiduo)rnd.Next(TIPOS);
+        int cad = 3 + rnd.Next(3);
+        misiones = new[] {
+            new Mision { clase = 0, tipo = t, meta = 6 + rnd.Next(5), texto = "Deposita bien residuos de " + Residuo.Nombre(t) },
+            new Mision { clase = 1, meta = cad, texto = "Logra una cadena x" + cad },
+            new Mision { clase = 2, meta = 3, texto = "Responde bien 3 preguntas rápidas" },
+        };
+        misiones[0].texto += " (" + misiones[0].meta + ")";
+        progreso = new int[3];
+        for (int i = 0; i < 3; i++) progreso[i] = PlayerPrefs.GetInt("guardian_dia_" + hoy + "_" + i, 0);
+    }
+
+    private void AvanzarMision(int clase, TipoResiduo t, int cantidad, bool esMaximo = false)
+    {
+        if (misiones == null) return;
+        for (int i = 0; i < misiones.Length; i++)
+        {
+            Mision m = misiones[i];
+            if (m.clase != clase || progreso[i] >= m.meta) continue;
+            if (clase == 0 && t != m.tipo) continue;
+            progreso[i] = esMaximo ? Mathf.Max(progreso[i], cantidad) : progreso[i] + cantidad;
+            progreso[i] = Mathf.Min(progreso[i], m.meta);
+            PlayerPrefs.SetInt("guardian_dia_" + hoy + "_" + i, progreso[i]);
+            if (progreso[i] >= m.meta)
+            {
+                gm.SumarPuntos(50, "MISIÓN DEL DÍA CUMPLIDA: " + m.texto + "  +50", new Color(0.55f, 0.85f, 1f));
+                mostrarMisionesHasta = Time.unscaledTime + 5f;
+            }
+        }
+    }
+
+    // =====================================================================
+    //  BASURA QUE SE PUDRE
+    // =====================================================================
+    private void Pudrir()
+    {
+        if (Time.time > relojBusqueda)
+        {
+            relojBusqueda = Time.time + 1.5f;
+            residuos = FindObjectsByType<TrashItem>();
+        }
+        float dt = Time.deltaTime;
+        foreach (TrashItem t in residuos)
+        {
+            if (t == null || t.tipo != TipoResiduo.Organico) continue;
+            Collider c = t.GetComponent<Collider>();
+            bool enSuelo = t.gameObject.activeInHierarchy && (c == null || c.enabled);
+            if (!enSuelo) { edad.Remove(t); ApagarMoscas(t); continue; }
+
+            edad.TryGetValue(t, out float e);
+            e += dt;
+            edad[t] = e;
+            if (e > 60f)
+            {
+                if (!moscas.ContainsKey(t)) moscas[t] = CrearMoscas(t.transform);
+                gm.SumarContaminacion(0.04f * dt);
+            }
+        }
+    }
+
+    private void ApagarMoscas(TrashItem t)
+    {
+        if (moscas.TryGetValue(t, out ParticleSystem ps)) { if (ps != null) Destroy(ps.gameObject); moscas.Remove(t); }
+    }
+
+    private ParticleSystem CrearMoscas(Transform padre)
+    {
+        GameObject go = new GameObject("Moscas");
+        go.transform.SetParent(padre, false);
+        go.transform.localPosition = Vector3.up * 0.4f;
+        ParticleSystem ps = go.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        var m = ps.main;
+        m.startLifetime = 1.6f; m.startSpeed = 0.25f; m.startSize = 0.07f;
+        m.startColor = new Color(0.08f, 0.08f, 0.08f, 1f);
+        m.simulationSpace = ParticleSystemSimulationSpace.Local;
+        m.maxParticles = 12;
+        var em = ps.emission; em.rateOverTime = 7f;
+        var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Sphere; sh.radius = 0.35f;
+        var no = ps.noise; no.enabled = true; no.strength = 0.8f; no.frequency = 2.5f;
+        if (matParticula == null)
+        {
+            Shader s = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+            if (s == null) s = Shader.Find("Sprites/Default");
+            matParticula = new Material(s);
+        }
+        go.GetComponent<ParticleSystemRenderer>().material = matParticula;
+        ps.Play();
+        return ps;
+    }
+
+    // =====================================================================
+    //  AUDIO AMBIENTE (pájaros / moscas)
+    // =====================================================================
+    private void AudioAmbiente(bool jugando)
+    {
+        float k = (gm != null && gm.maxContaminacion > 0f) ? gm.contaminacion / gm.maxContaminacion : 0f;
+        float g = GuardianMezcla.Ganancia(GuardianMezcla.Bus.Ambiente);
+        float vp = jugando ? Mathf.Clamp01(1f - k * 1.6f) * 0.22f * g : 0f;
+        float vm = jugando ? Mathf.InverseLerp(0.45f, 1f, k) * 0.20f * g : 0f;
+        float paso = Time.unscaledDeltaTime * 0.5f;
+        srcPajaros.volume = Mathf.MoveTowards(srcPajaros.volume, vp, paso);
+        srcMoscas.volume = Mathf.MoveTowards(srcMoscas.volume, vm, paso);
+    }
+
+    private static AudioClip Pajaros()
+    {
+        const int SR = 22050; int n = SR * 6;
+        float[] d = new float[n];
+        System.Random r = new System.Random(7);
+        for (int k = 0; k < 14; k++)
+        {
+            int i0 = r.Next(n - SR / 2);
+            float f0 = 2600f + (float)r.NextDouble() * 1600f, sube = (float)r.NextDouble() > 0.5 ? 1f : -1f;
+            int notas = 1 + r.Next(3);
+            for (int q = 0; q < notas; q++)
+            {
+                int ini = i0 + q * (int)(SR * 0.11f);
+                for (int i = 0; i < SR * 0.08f && ini + i < n; i++)
+                {
+                    float t = i / (float)SR;
+                    float env = Mathf.Sin(Mathf.PI * t / 0.08f);
+                    d[ini + i] += Mathf.Sin(2f * Mathf.PI * (f0 + sube * 9000f * t) * t) * env * 0.5f;
+                }
+            }
+        }
+        return Clip("pajaros", d, SR);
+    }
+
+    private static AudioClip Moscas()
+    {
+        const int SR = 22050; int n = SR * 3;
+        float[] d = new float[n];
+        float fase = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SR;
+            float f = 205f + 18f * Mathf.Sin(2f * Mathf.PI * 0.33333f * t) + 7f * Mathf.Sin(2f * Mathf.PI * 2f * t);
+            fase += f / SR;
+            float saw = 2f * (fase - Mathf.Floor(fase + 0.5f));
+            float am = 0.6f + 0.4f * Mathf.Sin(2f * Mathf.PI * 1.3333333f * t);
+            d[i] = saw * am * 0.35f;
+        }
+        return Clip("moscas", d, SR);
+    }
+
+    private static AudioClip Clip(string nombre, float[] d, int sr)
+    {
+        float max = 0.001f;
+        foreach (float v in d) max = Mathf.Max(max, Mathf.Abs(v));
+        for (int i = 0; i < d.Length; i++) d[i] = d[i] / max * 0.8f;
+        AudioClip c = AudioClip.Create(nombre, d.Length, 1, sr, false);
+        c.SetData(d, 0);
+        return c;
+    }
+
+    // =====================================================================
+    //  INTERFAZ
+    // =====================================================================
+    private GUIStyle est;
+    private Texture2D fondo;
+
+    private GUIStyle E(int tam, Color c, TextAnchor a, bool negrita = true)
+    {
+        if (est == null) est = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = false };
+        GUIStyle s = new GUIStyle(est) { fontSize = tam, alignment = a, fontStyle = negrita ? FontStyle.Bold : FontStyle.Normal };
+        s.normal.textColor = c;
+        return s;
+    }
+
+    private void Caja(Rect r, float alfa = 0.82f)
+    {
+        if (fondo == null) { fondo = new Texture2D(1, 1); fondo.SetPixel(0, 0, Color.white); fondo.Apply(); }
+        Color c = GUI.color;
+        GUI.color = new Color(0.08f, 0.1f, 0.14f, alfa);
+        GUI.DrawTexture(r, fondo);
+        GUI.color = c;
+    }
+
+    void OnGUI()
+    {
+        if (gm == null) return;
+        GUI.depth = -50;
+        float s = Mathf.Clamp(Screen.height / 800f, 0.7f, 2.2f);
+        float W = Screen.width, H = Screen.height;
+        bool jugando = gm.estado == GameManager.Estado.Jugando;
+
+        // ---- Cadena (barra arriba al centro) ----
+        if (jugando && cadena >= 1 && actual == null)
+        {
+            float k = Mathf.Clamp01(1f - (Time.time - ultimoDeposito) / VENTANA);
+            Rect r = new Rect(W * 0.5f - 110 * s, 96 * s, 220 * s, 34 * s);
+            Caja(r, 0.7f);
+            Color c = GUI.color; GUI.color = new Color(1f, 0.8f, 0.25f, 0.95f);
+            GUI.DrawTexture(new Rect(r.x + 4 * s, r.yMax - 8 * s, (r.width - 8 * s) * k, 4 * s), fondo);
+            GUI.color = c;
+            GUI.Label(new Rect(r.x, r.y, r.width, r.height - 6 * s), "CADENA x" + cadena, E(Mathf.RoundToInt(16 * s), new Color(1f, 0.9f, 0.5f), TextAnchor.MiddleCenter));
+        }
+
+        // ---- Misiones del día (al empezar o al cumplir una) ----
+        if (jugando && Time.unscaledTime < mostrarMisionesHasta && misiones != null && actual == null)
+        {
+            Rect r = new Rect(14 * s, H * 0.36f, 420 * s, 108 * s);
+            Caja(r);
+            GUI.Label(new Rect(r.x + 12 * s, r.y + 6 * s, r.width, 22 * s), "MISIONES DE HOY", E(Mathf.RoundToInt(15 * s), new Color(0.55f, 0.85f, 1f), TextAnchor.MiddleLeft));
+            for (int i = 0; i < misiones.Length; i++)
+            {
+                bool ok = progreso[i] >= misiones[i].meta;
+                string linea = (ok ? "LISTO  " : "") + misiones[i].texto + "   " + progreso[i] + "/" + misiones[i].meta;
+                GUI.Label(new Rect(r.x + 14 * s, r.y + (30 + i * 24) * s, r.width - 20 * s, 24 * s), linea,
+                    E(Mathf.RoundToInt(13 * s), ok ? new Color(0.5f, 0.95f, 0.55f) : Color.white, TextAnchor.MiddleLeft, false));
+            }
+        }
+
+        // ---- Pregunta / test ----
+        if (actual != null)
+        {
+            Rect r = new Rect(W * 0.5f - 300 * s, H * 0.42f - 150 * s, 600 * s, 300 * s);
+            Caja(r, 0.93f);
+            string cab = test == Test.Pre ? "PRUEBA INICIAL  " + (testIndice + 1) + "/" + TIPOS
+                       : test == Test.Post ? "PRUEBA FINAL  " + (testIndice + 1) + "/" + TIPOS
+                       : "PREGUNTA RÁPIDA  ·  " + Mathf.CeilToInt(Mathf.Max(0f, preguntaHasta - Time.unscaledTime)) + " s";
+            GUI.Label(new Rect(r.x, r.y + 10 * s, r.width, 26 * s), cab, E(Mathf.RoundToInt(16 * s), new Color(1f, 0.85f, 0.4f), TextAnchor.MiddleCenter));
+            GUI.Label(new Rect(r.x, r.y + 52 * s, r.width, 56 * s), "¿A qué tacho va?\n" + actual.objeto,
+                E(Mathf.RoundToInt(20 * s), Color.white, TextAnchor.MiddleCenter));
+
+            for (int i = 0; i < 3; i++)
+            {
+                TipoResiduo o = actual.opciones[i];
+                Rect b = new Rect(r.x + 30 * s + i * 186 * s, r.y + 125 * s, 166 * s, 150 * s);
+                if (GUI.Button(b, "")) { Responder(i); break; }
+                GuardianIconos.Contenedor(new Rect(b.center.x - 40 * s, b.y + 12 * s, 80 * s, 80 * s), o);
+                GUI.Label(new Rect(b.x, b.y + 98 * s, b.width, 44 * s), Residuo.ColorNTP(o) + "\n" + Residuo.Nombre(o),
+                    E(Mathf.RoundToInt(13 * s), Color.white, TextAnchor.MiddleCenter));
+            }
+        }
+
+        // ---- Respuesta / medalla ----
+        if (Time.unscaledTime < respuestaHasta && actual == null)
+        {
+            Rect r = new Rect(W * 0.5f - 300 * s, H * 0.22f, 600 * s, 60 * s);
+            Caja(r);
+            GUI.Label(new Rect(r.x + 10 * s, r.y, r.width - 20 * s, r.height), respuestaTexto, E(Mathf.RoundToInt(15 * s), respuestaColor, TextAnchor.MiddleCenter));
+        }
+        if (Time.unscaledTime < medallaHasta)
+        {
+            Rect r = new Rect(W * 0.5f - 230 * s, 60 * s, 460 * s, 44 * s);
+            Caja(r);
+            GUI.Label(r, medallaTexto, E(Mathf.RoundToInt(17 * s), new Color(1f, 0.85f, 0.35f), TextAnchor.MiddleCenter));
+        }
+    }
+}
