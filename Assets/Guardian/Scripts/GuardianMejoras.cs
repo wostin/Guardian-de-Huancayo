@@ -102,6 +102,14 @@ public class GuardianMejoras : MonoBehaviour
     // ---------------- Estado ----------------
     private GameManager.Estado estadoAnterior = GameManager.Estado.Menu;
     private string medallaTexto = "";
+    private int ultimaPartida = -1;
+
+    // ---- Acceso para las pruebas automáticas (GuardianPruebas) ----
+    public static GuardianMejoras Instancia { get; private set; }
+    public static int DeudaRio => deudaRio;
+    public int CuantosSucios => sucios.Count;
+    public int CuantosDelRio { get { int n = 0; foreach (TrashItem t in delRio) if (t != null && t.gameObject.activeInHierarchy) n++; return n; } }
+    public TrashItem PrimerSucio() { foreach (TrashItem t in sucios) if (t != null && t.gameObject.activeInHierarchy) return t; return null; }
     private float medallaHasta;
 
     void OnEnable()
@@ -122,12 +130,14 @@ public class GuardianMejoras : MonoBehaviour
 
     void Start()
     {
+        Instancia = this;
         if (Application.isMobilePlatform) Application.targetFrameRate = 30;
         PrepararMisiones();
 
         RecolorearVidrio();
         srcPajaros = Fuente(Pajaros());
         srcMoscas = Fuente(Moscas());
+        SonidoRio();
     }
 
     private AudioSource Fuente(AudioClip c)
@@ -236,8 +246,9 @@ public class GuardianMejoras : MonoBehaviour
         bool jugando = gm.estado == GameManager.Estado.Jugando && !gm.pausado;
 
         // Al empezar la primera partida de su vida: pre-test.
-        if (gm.estado == GameManager.Estado.Jugando && estadoAnterior != GameManager.Estado.Jugando)
+        if (gm.estado == GameManager.Estado.Jugando && (estadoAnterior != GameManager.Estado.Jugando || gm.partidaId != ultimaPartida))
         {
+            ultimaPartida = gm.partidaId;
             cadena = 0;
             mostrarMisionesHasta = Time.unscaledTime + 8f;
             Ensuciador.Convencidos = 0;
@@ -380,12 +391,15 @@ public class GuardianMejoras : MonoBehaviour
             float k = lavado[t];
             k = d < 2f ? k + Time.deltaTime / 1.5f : Mathf.Max(0f, k - Time.deltaTime * 0.5f);
             lavado[t] = k;
+            if (k > 0.04f && lavado[t] - Time.deltaTime / 1.5f <= 0.04f)
+                GuardianAudio.EnPunto(clipEnjuague, t.transform.position, 0.55f, 0.9f, 1.05f);
             if (k >= 1f)
             {
                 Ensuciar(t, false);
                 sucios.RemoveAt(i);
                 Celebrar(t.transform.position + Vector3.up * 0.5f, new Color(0.45f, 0.75f, 1f), 18);
-                GuardianAudio.EnPunto(GuardianAudio.Pitido(1400f), t.transform.position, 0.3f);
+                GuardianAudio.EnPunto(clipEnjuague, t.transform.position, 0.45f, 1.25f, 1.35f);
+                GuardianAudio.EnPunto(GuardianAudio.Pitido(1400f), t.transform.position, 0.25f);
                 gm.AvisoPublico("Enjuagado. Limpio y seco sí se recicla.", new Color(0.55f, 0.85f, 1f), 2f);
             }
         }
@@ -726,6 +740,99 @@ public class GuardianMejoras : MonoBehaviour
         float paso = Time.unscaledDeltaTime * 0.5f;
         srcPajaros.volume = Mathf.MoveTowards(srcPajaros.volume, vp, paso);
         srcMoscas.volume = Mathf.MoveTowards(srcMoscas.volume, vm, paso);
+    }
+
+    private AudioClip clipEnjuague;
+    private AudioSource srcRio;
+
+    /// <summary>Agua corriendo en el Shullcas (sonido 3D: se oye más cerca del río).</summary>
+    private void SonidoRio()
+    {
+        clipEnjuague = Enjuague();
+        Transform rio = null;
+        AguaRio a = FindAnyObjectByType<AguaRio>();
+        if (a != null) rio = a.transform;
+        if (rio == null) { GameObject g = GameObject.Find("Rio_Shullcas"); if (g != null) rio = g.transform; }
+        if (rio == null) return;
+
+        // Una fuente cada ~25 m a lo largo del río, para que suene en toda la orilla.
+        Renderer r = rio.GetComponentInChildren<Renderer>();
+        Bounds b = r != null ? r.bounds : new Bounds(rio.position, Vector3.one * 50f);
+        bool enX = b.size.x >= b.size.z;
+        float largo = enX ? b.size.x : b.size.z;
+        int n = Mathf.Clamp(Mathf.CeilToInt(largo / 25f), 1, 12);
+        AudioClip agua = Agua();
+        for (int i = 0; i < n; i++)
+        {
+            float f = (i + 0.5f) / n;
+            Vector3 p = enX ? new Vector3(Mathf.Lerp(b.min.x, b.max.x, f), b.center.y, b.center.z)
+                            : new Vector3(b.center.x, b.center.y, Mathf.Lerp(b.min.z, b.max.z, f));
+            AudioSource s = new GameObject("SonidoRio_" + i).AddComponent<AudioSource>();
+            s.transform.SetParent(transform, false);
+            s.transform.position = p;
+            s.clip = agua; s.loop = true; s.spatialBlend = 1f;
+            s.rolloffMode = AudioRolloffMode.Linear; s.minDistance = 6f; s.maxDistance = 45f;
+            s.dopplerLevel = 0f;
+            s.volume = 0.5f * GuardianMezcla.Ganancia(GuardianMezcla.Bus.Ambiente);
+            s.time = Random.Range(0f, agua.length * 0.9f);
+            s.Play();
+            if (srcRio == null) srcRio = s;
+        }
+    }
+
+    // Ruido marrón (rumor del agua) con burbujas que suben de tono.
+    private static AudioClip Agua()
+    {
+        const int SR = 22050; int n = SR * 4;
+        float[] d = new float[n];
+        System.Random r = new System.Random(11);
+        float marron = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            marron = (marron + 0.02f * ((float)r.NextDouble() * 2f - 1f)) / 1.02f;
+            float t = i / (float)SR;
+            d[i] = marron * 3.5f * (0.8f + 0.2f * Mathf.Sin(2f * Mathf.PI * 0.5f * t));
+        }
+        for (int k = 0; k < 70; k++)
+        {
+            int i0 = r.Next(n - 2000);
+            float f0 = 350f + (float)r.NextDouble() * 650f;
+            for (int i = 0; i < 1800 && i0 + i < n; i++)
+            {
+                float t = i / (float)SR;
+                d[i0 + i] += Mathf.Sin(2f * Mathf.PI * f0 * (1f + 2.5f * t) * t) * Mathf.Exp(-t * 45f) * 0.25f;
+            }
+        }
+        // Que el final empalme con el inicio (loop sin clic).
+        int fade = SR / 10;
+        for (int i = 0; i < fade; i++) { float a = i / (float)fade; d[i] = d[i] * a + d[n - fade + i] * (1f - a); }
+        return Clip("rio", d, SR);
+    }
+
+    // Chorro corto de agua: ruido que se apaga + un par de burbujas.
+    private static AudioClip Enjuague()
+    {
+        const int SR = 22050; int n = (int)(SR * 0.7f);
+        float[] d = new float[n];
+        System.Random r = new System.Random(5);
+        float lp = 0f;
+        for (int i = 0; i < n; i++)
+        {
+            float t = i / (float)SR;
+            lp += 0.35f * (((float)r.NextDouble() * 2f - 1f) - lp);
+            d[i] = lp * Mathf.Min(1f, t * 40f) * Mathf.Exp(-t * 4f);
+        }
+        for (int k = 0; k < 6; k++)
+        {
+            int i0 = r.Next(n / 2);
+            float f0 = 500f + (float)r.NextDouble() * 500f;
+            for (int i = 0; i < 1500 && i0 + i < n; i++)
+            {
+                float t = i / (float)SR;
+                d[i0 + i] += Mathf.Sin(2f * Mathf.PI * f0 * (1f + 3f * t) * t) * Mathf.Exp(-t * 40f) * 0.4f;
+            }
+        }
+        return Clip("enjuague", d, SR);
     }
 
     private static AudioClip Pajaros()
