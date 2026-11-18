@@ -22,6 +22,11 @@ public static class GuardianRevisarMapa
     public static void Revisar() { Ejecutar(false); }
 
 
+    private static bool soloFlotantes;
+
+    [MenuItem("Tools/Guardián de Huancayo/🔍 Revisar solo lo que flota")]
+    public static void RevisarFlotantes() { soloFlotantes = true; try { Ejecutar(false); } finally { soloFlotantes = false; } }
+
     private class Unidad { public GameObject go; public Bounds b; public string tipo; }
 
     private static void Ejecutar(bool corregir)
@@ -35,11 +40,17 @@ public static class GuardianRevisarMapa
 
         foreach (Unidad u in unidades)
         {
-            if (u.tipo == "edificio" || u.tipo == "via" || u.tipo == "ignorar") continue;
+            if (u.tipo == "via" || u.tipo == "ignorar") continue;
 
             // ---- ¿Flota? ----
             float piso;
-            if (Piso(u, out piso))
+            bool hayPiso = Piso(u, out piso);
+            if (!hayPiso && u.b.min.y > 0.5f && u.b.min.y < 30f)
+            {
+                nFlota++;
+                inf.AppendLine("SIN PISO  base a " + u.b.min.y.ToString("0.00") + " m  " + Ruta(u.go.transform) + "  @" + u.b.center.ToString("0"));
+            }
+            if (hayPiso)
             {
                 float alto = u.b.min.y - piso;
                 if (alto > FLOTA_MIN && alto < FLOTA_MAX)
@@ -56,7 +67,7 @@ public static class GuardianRevisarMapa
             }
 
             // ---- ¿Atraviesa un edificio? (solo decoración y gente) ----
-            if (u.tipo != "deco") continue;
+            if (u.tipo != "deco" || soloFlotantes) continue;
             foreach (Unidad e in edificios)
             {
                 Bounds a = u.b; a.Expand(-0.3f);
