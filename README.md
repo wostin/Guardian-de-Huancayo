@@ -30,22 +30,25 @@ Solo se pierde si la contaminación llega al 100 %. Si se acaba el tiempo, termi
 ## Enemigos
 | Enemigo | Mecánica | Cómo se vence |
 |---|---|---|
-| Rata Basurera | Te persigue y te roba un residuo de la mochila | Saltar cerca (+10) o correr |
+| Vizcacha basurera (modelo 3D) | Te persigue y te roba un residuo de la mochila | Saltar cerca (+10) o correr |
 | Humo Tóxico | Te frena y sube la contaminación | Segregar bien cerca (+15) |
-| Rey Basurón (jefe) | Lanza bolsas (sombra roja de aviso) y da pisotones | Cada residuo bien segregado le quita vida (+150) |
-| Carros y mototaxis | Si te golpean se te cae un residuo | Cruzar por el crucero |
+| Rey Basurón (jefe, personaje Mixamo animado) | Lanza bolsas (sombra roja de aviso), da pisotones y, furioso, llama a dos vizcachas | Cada residuo bien segregado le quita vida (+150) |
+| Tránsito | Autos y camiones con cuerpo sólido que frenan ante otros vehículos; si te golpean pierdes una vida | Cruzar por el crucero |
 
 ## Controles
 | PC | Celular | Acción |
 |---|---|---|
 | W A S D | Joystick izquierdo | Mover |
 | Shift | CORRER / joystick al borde | Correr |
-| Espacio | SALTAR | Saltar / espantar ratas |
+| Espacio | SALTAR | Saltar / espantar vizcachas |
+| F | — | Lanzar el residuo al tacho (desde más de 5 m: ¡Triple!) |
 | Mouse | Arrastrar a la derecha | Mirar |
 | 1 · 2 · 3 · V | CÁM | Cámara 1ª persona · aérea · 3ª persona |
 | G | — | Flechas guía |
 | TAB | MAPA | Mapa grande |
 | F8 | — | Flujo de señal de audio |
+| Inicio (Home) | — | Piloto automático para grabar la demo |
+| Insert | — | Fotos del paisaje en `Capturas_Juego` |
 | ESC / P | II | Pausa y mezclador |
 | F4 | — | Noche forzada (para mostrar las farolas) |
 | F10 (en el menú) | — | Reiniciar la prueba inicial y final |
@@ -63,6 +66,17 @@ Solo se pierde si la contaminación llega al 100 %. Si se acaba el tiempo, termi
 - Limpio y seco: algunos plásticos, vidrios y metales llegan sucios y hay que enjuagarlos antes de recogerlos.
 - Cadena de depósitos con bonus, pregunta rápida adaptativa, prueba inicial y final, reputación por zona, misiones diarias y medallas.
 
+## Novedades de diciembre 2026
+- Valle del Mantaro en 3D: los cerros geométricos se cambiaron por un terreno de Unity que se arma al iniciar, con el relieve real del nevado Huaytapallana (modelo de elevación de AWS Terrain Tiles) orientado al noreste.
+- Texturas, rocas escaneadas y cielo HDR de Poly Haven, con el sol alineado al cielo. Chacras alrededor de la ciudad y río Shullcas con meandros fuera de la ciudad.
+- Pasto 3D dibujado con GPU instancing, con menos distancia en WebGL para no bajar los FPS.
+- Lluvia en todo el mapa y sonido del valle: puna, río Shullcas y cóndor.
+- Lanzar al tacho: al recoger se muestra el color del contenedor; cerca del correcto se dibuja la trayectoria y con F se lanza.
+- Enemigos 3D: vizcacha de Sketchfab en lugar de la rata de cubos y Rey Basurón con modelo Mixamo, residuos encima y la habilidad "Llamado de la basura".
+- Vehículos y edificios con colisión: los carros ya no se atraviesan ni atraviesan al jugador, y se quitaron las mototaxis hechas con primitivas.
+- Corrección: la vizcacha salía gigante en WebGL porque el modelo se colocaba durante la animación de aparición. Ahora se coloca al terminarla y se revisa su tamaño.
+- Se cargan modelos .glb con glTFast (`com.unity.cloud.gltfast`).
+
 ## Qué hay en este repositorio
 Solo lo que el juego necesita para abrir y jugar:
 - `Assets/Guardian/`: todo el código propio (Scripts y Editor), materiales, imágenes y documentación.
@@ -77,9 +91,10 @@ Solo lo que el juego necesita para abrir y jugar:
 Para jugarlo sin instalar nada, usar el enlace de Unity Play.
 
 ## Enlaces
-- Juego en Unity Play: https://play.unity.com/en/games/0a84f7ae-0dba-473a-88d5-fbc3a3407ad4/builds
-- GDD: *(pegar enlace)*
-- Trello: *(pegar enlace)*
+- Juego en Unity Play: https://play.unity.com/en/games/bd04d41e-4cbe-49ff-bf42-34dccacedfae/juego-recolectarbasura
+- GDD (Figma): https://www.figma.com/board/XIkfIrOq7KCNgzkTYcYlle/Template-GDD-for-Universidad-Continental-students--Community-?node-id=0-1&t=sAIb7cTzDZcCWVLt-0
+- Trello: https://trello.com/b/51Uq8dkm/%F0%9F%97%BA%EF%B8%8F-exploracion-y-reciclaje-en-huancayo
+- Video en YouTube: https://youtu.be/VoRF_G3JvbE
 
 ## Prueba automática
 Con el juego en Play, pulsar **F1 en el menú** (solo en el editor o en builds de desarrollo). La prueba juega la Plaza y el Mercado dejando basura sin recoger, entra a la Ribera y prueba enjuagar y recoger un residuo sucio. El resultado sale en pantalla y en `Logs/pruebas.txt`.
@@ -96,7 +111,7 @@ Pantalla de victoria: estado Ganado -> OK
 Si se agrega una mecánica nueva, conviene sumarla a esta prueba. Las pruebas deben cerrar los diálogos antes de mover al jugador, porque un diálogo pausa el juego.
 
 ## Pendiente
-- Arquitectura de Huancayo: casas de ladrillo, toldos, cables y el Huaytapallana en el horizonte.
+- Arquitectura de Huancayo: casas de ladrillo, toldos y cables.
 - Audio grabado en la ciudad (mercado, combis, río).
 - Pasar el HUD de OnGUI a uGUI.
 - Contenedores rojo (peligrosos) y negro (no aprovechables).
@@ -104,7 +119,7 @@ Si se agrega una mecánica nueva, conviene sumarla a esta prueba. Las pruebas de
 
 ## Créditos de assets
 El código de `Assets/Guardian/` es propio. Los demás assets son de terceros, en su mayoría packs gratuitos de la Unity Asset Store, y siguen la licencia de su autor:
-SimplePoly City, DenysAlmaral, Church 3D, FREE Food Pack, Lowpoly Forest Pack, Hill Rock Mountain Terrain, FreeMountain, Modular Fence Kit, AQUAS-Lite, Game Buffs, Hash Game Studios, RayznGames, YelScryptFireStudio, AkdumanDev, Free Ambient Instrumental Music, Car Engine Sound - i6 German Free, The Sound Guild Footsteps Vol. 02.
+Poly Haven (CC0: texturas, rocas, pasto y cielo HDR), Sketchfab (vizcacha y residuos), Mixamo (personaje y animaciones del jefe), AWS Terrain Tiles (relieve), SimplePoly City, DenysAlmaral, Church 3D, FREE Food Pack, Lowpoly Forest Pack, Hill Rock Mountain Terrain, FreeMountain, Modular Fence Kit, AQUAS-Lite, Game Buffs, Hash Game Studios, RayznGames, YelScryptFireStudio, AkdumanDev, Free Ambient Instrumental Music, Car Engine Sound - i6 German Free, The Sound Guild Footsteps Vol. 02.
 
 ## Licencia
 El código propio (`Assets/Guardian/`) se publica con licencia MIT (ver `LICENSE`). Los assets de terceros no están cubiertos por esa licencia.

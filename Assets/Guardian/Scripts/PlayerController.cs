@@ -61,6 +61,11 @@ public class PlayerController : MonoBehaviour
 
     /// <summary>Multiplicador externo de velocidad (el Humo Tóxico lo baja). Vuelve solo a 1.</summary>
     [System.NonSerialized] public float multVelocidad = 1f;
+
+    // Piloto automático (modo demo para grabar el video): dirección en el mundo.
+    public static bool PilotoActivo;
+    public static Vector3 PilotoDir;
+    public static bool PilotoCorrer, PilotoSalto;
     public bool EnElAire => cc != null && !cc.isGrounded;
     private Vector3 velocidadVertical;
     private Transform cam;
@@ -199,8 +204,13 @@ public class PlayerController : MonoBehaviour
             dir = fwd * input.y + right * input.x;
         }
 
+        if (PilotoActivo && puedeMover && input.sqrMagnitude < 0.01f)
+        {
+            dir = PilotoDir; dir.y = 0f;
+        }
+
         bool moviendo = dir.sqrMagnitude > 0.01f;
-        bool corriendo = moviendo && puedeMover && CorrerPresionado();
+        bool corriendo = moviendo && puedeMover && (CorrerPresionado() || (PilotoActivo && PilotoCorrer));
 
         if (GuardianCameraHUD.PrimeraPersona && cam != null)
         {
@@ -221,7 +231,8 @@ public class PlayerController : MonoBehaviour
         if (cc.isGrounded)
         {
             velocidadVertical.y = -1f;
-            if (puedeMover && SaltoPresionado())
+            bool saltoPiloto = PilotoActivo && PilotoSalto; PilotoSalto = false;
+            if (puedeMover && (SaltoPresionado() || saltoPiloto))
             {
                 velocidadVertical.y = fuerzaSalto;
                 Accion(0.7f, "jump");

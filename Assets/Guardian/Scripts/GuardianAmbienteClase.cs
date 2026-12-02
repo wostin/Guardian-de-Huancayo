@@ -132,9 +132,9 @@ public class GuardianAmbienteClase : MonoBehaviour
         {
             var em = lluvia.emission;
             int cal = PlayerPrefs.GetInt("guardian_calidad", 2);
-            em.rateOverTime = (cal == 0 ? 350f : cal == 1 ? 800f : 1400f) * lluviaActual;
-            var colis = lluvia.collision; colis.enabled = cal == 2;          // salpicaduras solo en Alto
-            if (cam != null) lluvia.transform.position = cam.transform.position + Vector3.up * 14f + cam.transform.forward * 6f;
+            em.rateOverTime = (cal == 0 ? 1000f : cal == 1 ? 2200f : 3800f) * lluviaActual;
+            var colis = lluvia.collision; colis.enabled = false;             // la colisión de miles de gotas trababa el juego
+            if (cam != null) { Vector3 f = cam.transform.forward; f.y = 0f; lluvia.transform.position = cam.transform.position + Vector3.up * 26f + f.normalized * 30f; }
         }
 
         // Luciérnagas: solo con poca luz.
@@ -310,14 +310,14 @@ public class GuardianAmbienteClase : MonoBehaviour
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.loop = true; main.duration = 1f;
-        main.startLifetime = 0.9f;
+        main.startLifetime = 1.25f;
         main.startSpeed = 26f;
-        main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.04f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.03f, 0.05f);
         main.startColor = new Color(0.85f, 0.9f, 1f, 0.38f);
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.maxParticles = 2500;
+        main.maxParticles = 6000;
         var em = ps.emission; em.rateOverTime = 0f;
-        var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(44f, 0.5f, 44f);
+        var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(150f, 150f, 0.5f);   // lluvia en todo el valle, no en un cuadro
         sh.rotation = new Vector3(90f, 0f, 0f);
         var col = ps.collision; col.enabled = true; col.type = ParticleSystemCollisionType.World;
         col.mode = ParticleSystemCollisionMode.Collision3D; col.lifetimeLoss = 1f; col.quality = ParticleSystemCollisionQuality.Low;

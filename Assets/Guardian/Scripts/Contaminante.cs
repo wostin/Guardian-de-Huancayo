@@ -23,6 +23,20 @@ public class Contaminante : MonoBehaviour
     private Transform jugador;
     private Semaforo[] semaforos;
     private Contaminante[] otros;
+    private float proximoBarrido, dVehiculo = 99f, ignorarHasta, parado;
+
+    private static bool EsVehiculo(Collider c)
+    {
+        if (c.GetComponentInParent<Contaminante>() != null || c.GetComponentInParent<CamionRecolector>() != null
+            || c.GetComponentInParent<Bicicleta>() != null) return true;
+        for (Transform t = c.transform; t != null; t = t.parent)
+        {
+            string n = t.name.ToLowerInvariant();
+            if (n.Contains("vehic") || n.Contains("car_") || n.Contains("taxi") || n.Contains("truck") || n.Contains("bus_") || n.Contains("police")
+                || n.Contains("camion") || n.Contains("mototaxi")) return true;
+        }
+        return false;
+    }
     private Renderer[] visuales;
     private Collider golpe;
     private Collider[] solidos;   // hijos "Cuerpo": impiden que el jugador lo atraviese
@@ -215,6 +229,34 @@ public class Contaminante : MonoBehaviour
                 if (Vector3.Dot(d / dd, transform.forward) < 0.7f) continue;
                 frenar = true; dFreno = Mathf.Min(dFreno, dd);
             }
+
+        // 2b) Cualquier vehículo adelante, de cualquier ruta o zona (en los cruces
+        //     los carros se atravesaban porque solo miraban a los de su misma ruta).
+        if (Time.time > proximoBarrido)
+        {
+            proximoBarrido = Time.time + 0.12f;
+            dVehiculo = 99f;
+            if (Time.time > ignorarHasta)
+            {
+                Vector3 fw = transform.forward; fw.y = 0f; fw.Normalize();
+                RaycastHit[] hs = Physics.SphereCastAll(transform.position + Vector3.up * 1.2f, 1.0f, fw, 9f, ~0, QueryTriggerInteraction.Ignore);
+                for (int i = 0; i < hs.Length; i++)
+                {
+                    Collider c = hs[i].collider;
+                    if (c == null || hs[i].distance <= 0f || c.transform.IsChildOf(transform)) continue;
+                    if (!EsVehiculo(c)) continue;
+                    dVehiculo = Mathf.Min(dVehiculo, hs[i].distance + 1.5f);
+                }
+            }
+        }
+        if (dVehiculo < 99f)
+        {
+            frenar = true; dFreno = Mathf.Min(dFreno, dVehiculo);
+            parado += Time.deltaTime;
+            // Dos carros frente a frente en un cruce: uno cede después de un rato.
+            if (parado > 5f) { ignorarHasta = Time.time + 2.5f; parado = 0f; dVehiculo = 99f; }
+        }
+        else parado = 0f;
 
         // 3) El Guardián cruzando: el carro frena y toca bocina. Seguridad vial:
         //    el juego te avisa antes de atropellarte, no después.

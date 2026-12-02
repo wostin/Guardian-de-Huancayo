@@ -23,6 +23,7 @@ public class GuardianCameraHUD : MonoBehaviour
     public bool invertirVertical;
 
     private float yaw;
+    public static bool SeguirJugador;
 
     // ------------------------------------------------------------ MODOS DE CÁMARA
     /// <summary>
@@ -382,6 +383,12 @@ public class GuardianCameraHUD : MonoBehaviour
         if (jugando)
         {
             yaw += LeerMouseX() * sensibilidadMouse;
+            // Piloto automático: la cámara de 3ª persona va detrás del Guardián.
+            if (SeguirJugador && Modo == 2)
+            {
+                yaw = Mathf.LerpAngle(yaw, jugador.eulerAngles.y, 1.8f * Time.deltaTime);
+                pitch = Mathf.Lerp(pitch, 20f, 1.5f * Time.deltaTime);
+            }
 
             // Vertical: el mouse hacia arriba levanta la vista.
             float dy = LeerMouseY() * sensibilidadVertical;
@@ -426,7 +433,9 @@ public class GuardianCameraHUD : MonoBehaviour
             Vector3 centro = jugador.position + Vector3.up * 2f;
             Vector3 p = centro + new Vector3(Mathf.Sin(t) * 46f, 26f + Mathf.Sin(t * 1.7f) * 4f, Mathf.Cos(t) * 46f);
             cam.position = Vector3.Lerp(cam.position, p, 2f * Time.unscaledDeltaTime);
-            cam.rotation = Quaternion.Slerp(cam.rotation, Quaternion.LookRotation(centro - cam.position), 3f * Time.unscaledDeltaTime);
+            // Mira un poco por encima del Guardián para que el tercio de arriba sea cielo con nubes (NubesCielo).
+            Vector3 miraMenu = centro + Vector3.up * 13f;
+            cam.rotation = Quaternion.Slerp(cam.rotation, Quaternion.LookRotation(miraMenu - cam.position), 3f * Time.unscaledDeltaTime);
             if (c != null) c.fieldOfView = Mathf.Lerp(c.fieldOfView, 55f, 2f * Time.unscaledDeltaTime);
             yaw = cam.eulerAngles.y;
             return;

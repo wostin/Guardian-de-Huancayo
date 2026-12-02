@@ -281,6 +281,24 @@ public class GuardianMejoras : MonoBehaviour
         if (actual != null && preguntaConTiempo && Time.unscaledTime > preguntaHasta)
             Responder(-1);
 
+        // Responder también con el teclado: 1, 2 o 3 (izquierda, centro, derecha).
+        if (actual != null)
+        {
+#if ENABLE_INPUT_SYSTEM
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb != null)
+            {
+                if (kb.digit1Key.wasPressedThisFrame || kb.numpad1Key.wasPressedThisFrame) Responder(0);
+                else if (kb.digit2Key.wasPressedThisFrame || kb.numpad2Key.wasPressedThisFrame) Responder(1);
+                else if (kb.digit3Key.wasPressedThisFrame || kb.numpad3Key.wasPressedThisFrame) Responder(2);
+            }
+#else
+            if (Input.GetKeyDown(KeyCode.Alpha1) || Input.GetKeyDown(KeyCode.Keypad1)) Responder(0);
+            else if (Input.GetKeyDown(KeyCode.Alpha2) || Input.GetKeyDown(KeyCode.Keypad2)) Responder(1);
+            else if (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3)) Responder(2);
+#endif
+        }
+
         if (jugando) { Pudrir(); Lavar(); RevisarJefe(); }
         Reputacion();
         AudioAmbiente(jugando);
